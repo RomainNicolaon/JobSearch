@@ -35,5 +35,20 @@
       <button class="btn" type="submit"><%= currentUser.cv_path ? 'Remplacer mon CV' : 'Ajouter mon CV' %></button>
     </form>
   </section>
+  <section class="card mb-0">
+    <h2 class="mb-3 text-lg font-semibold text-white">Changer mon mot de passe</h2>
+    <form method="post" action="/profile/password" class="space-y-4">
+      <label class="lbl">Mot de passe actuel
+        <input class="field" type="password" name="current_password" required autocomplete="current-password">
+      </label>
+      <label class="lbl">Nouveau mot de passe (8 caractères minimum)
+        <input class="field" type="password" name="new_password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label class="lbl">Confirmer le nouveau mot de passe
+        <input class="field" type="password" name="confirm_password" minlength="8" required autocomplete="new-password">
+      </label>
+      <button class="btn" type="submit">Mettre à jour le mot de passe</button>
+    </form>
+  </section>
 </div>
 <%- include('partials/footer') %>

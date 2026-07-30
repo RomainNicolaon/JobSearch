@@ -1,0 +1,19 @@
+<%- include('../partials/header') %>
+<div class="card reveal mx-auto mt-10 max-w-md">
+  <h1 class="mb-1 text-2xl font-bold text-white">Mot de passe oublié</h1>
+  <% if (done) { %>
+    <p class="mb-4 text-sm text-slate-400">Si un compte est associé à cette adresse, un email contenant un lien de réinitialisation vient d'être envoyé. Le lien est valable 1 heure.</p>
+    <a class="btn w-full" href="/login">Retour à la connexion</a>
+  <% } else { %>
+    <p class="mb-5 text-sm text-slate-400">Saisissez votre email : nous vous enverrons un lien pour définir un nouveau mot de passe.</p>
+    <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
+    <form method="post" action="/forgot" class="space-y-4">
+      <label class="lbl">Email
+        <input class="field" type="email" name="email" required autofocus>
+      </label>
+      <button class="btn w-full" type="submit">Envoyer le lien</button>
+    </form>
+    <p class="mt-4 text-sm text-slate-400"><a href="/login">Retour à la connexion</a></p>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

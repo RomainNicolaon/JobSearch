@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<div class="card reveal mx-auto mt-10 max-w-md">
+  <h1 class="mb-1 text-2xl font-bold text-white">Nouveau mot de passe</h1>
+  <p class="mb-5 text-sm text-slate-400">Choisissez un nouveau mot de passe pour votre compte.</p>
+  <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
+  <form method="post" action="/reset/<%= token %>" class="space-y-4">
+    <label class="lbl">Nouveau mot de passe (8 caractères minimum)
+      <input class="field" type="password" name="password" minlength="8" required autofocus>
+    </label>
+    <label class="lbl">Confirmer le mot de passe
+      <input class="field" type="password" name="confirm_password" minlength="8" required>
+    </label>
+    <button class="btn w-full" type="submit">Réinitialiser mon mot de passe</button>
+  </form>
+</div>
+<%- include('../partials/footer') %>

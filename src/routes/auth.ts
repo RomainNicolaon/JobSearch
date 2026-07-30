@@ -1,13 +1,21 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { Router, type Request } from 'express';
-import type { ResultSetHeader } from 'mysql2';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
-import type { UserRow } from '../types';
+import { env } from '../config/env';
+import { sendMail } from '../services/mailer';
+import { AppError, type UserRow } from '../types';
 import { setFlash } from '../utils';
 
 const router = Router();
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Hash SHA-256 d'un jeton (on ne stocke jamais le jeton en clair). */
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 function regenerateSession(req: Request): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -77,6 +85,100 @@ router.post('/login', async (req, res) => {
 
 router.post('/logout', (req, res) => {
   req.session.destroy(() => res.redirect('/login'));
+});
+
+// --- Mot de passe oublié ---------------------------------------------------
+
+router.get('/forgot', (req, res) => {
+  if (req.session.userId) return res.redirect('/');
+  res.render('auth/forgot', { title: 'Mot de passe oublié', error: null, done: false });
+});
+
+router.post('/forgot', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) {
+    return res.status(400).render('auth/forgot', { title: 'Mot de passe oublié', error: 'Adresse email invalide.', done: false });
+  }
+
+  const [rows] = await pool.query<UserRow[]>('SELECT id, name FROM users WHERE email = ?', [email]);
+  const user = rows[0];
+
+  if (user) {
+    const token = crypto.randomBytes(32).toString('hex');
+    await pool.query(
+      `INSERT INTO password_resets (user_id, token_hash, expires_at)
+       VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))
+       ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash), expires_at = VALUES(expires_at), created_at = CURRENT_TIMESTAMP`,
+      [user.id, hashToken(token)],
+    );
+    const link = `${env.baseUrl}/reset/${token}`;
+    try {
+      await sendMail({
+        to: email,
+        subject: 'Réinitialisation de votre mot de passe JobSearch',
+        text: [
+          `Bonjour ${user.name},`,
+          '',
+          'Vous avez demandé à réinitialiser votre mot de passe. Cliquez sur le lien ci-dessous (valable 1 heure) :',
+          link,
+          '',
+          "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
+        ].join('\n'),
+      });
+    } catch (err) {
+      console.error('[forgot] envoi email échoué :', err);
+      const message = err instanceof AppError ? err.message : "L'email n'a pas pu être envoyé. Réessayez plus tard.";
+      return res.status(500).render('auth/forgot', { title: 'Mot de passe oublié', error: message, done: false });
+    }
+  }
+
+  // Message identique que l'email existe ou non (anti-énumération).
+  res.render('auth/forgot', { title: 'Mot de passe oublié', error: null, done: true });
+});
+
+router.get('/reset/:token', async (req, res) => {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > NOW()',
+    [hashToken(req.params.token)],
+  );
+  if (rows.length === 0) {
+    return res.status(400).render('error', {
+      title: 'Lien invalide',
+      message: 'Ce lien de réinitialisation est invalide ou expiré. Refaites une demande.',
+    });
+  }
+  res.render('auth/reset', { title: 'Nouveau mot de passe', error: null, token: req.params.token });
+});
+
+router.post('/reset/:token', async (req, res) => {
+  const token = req.params.token;
+  const password = String(req.body.password || '');
+  const confirm = String(req.body.confirm_password || '');
+
+  const [rows] = await pool.query<RowDataPacket[]>(
+    'SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > NOW()',
+    [hashToken(token)],
+  );
+  const reset = rows[0];
+  if (!reset) {
+    return res.status(400).render('error', {
+      title: 'Lien invalide',
+      message: 'Ce lien de réinitialisation est invalide ou expiré. Refaites une demande.',
+    });
+  }
+
+  if (password.length < 8) {
+    return res.status(400).render('auth/reset', { title: 'Nouveau mot de passe', error: 'Le mot de passe doit contenir au moins 8 caractères.', token });
+  }
+  if (password !== confirm) {
+    return res.status(400).render('auth/reset', { title: 'Nouveau mot de passe', error: 'La confirmation ne correspond pas.', token });
+  }
+
+  const hash = await bcrypt.hash(password, 10);
+  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, reset.user_id]);
+  await pool.query('DELETE FROM password_resets WHERE user_id = ?', [reset.user_id]);
+  setFlash(req, 'success', 'Mot de passe réinitialisé. Vous pouvez vous connecter.');
+  res.redirect('/login');
 });
 
 export default router;

@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import fs from 'fs';
 import multer from 'multer';
@@ -41,6 +42,32 @@ router.post('/', async (req, res) => {
     req.session.userId,
   ]);
   setFlash(req, 'success', 'Profil mis à jour.');
+  res.redirect('/profile');
+});
+
+/** Change le mot de passe d'un utilisateur connecté. */
+router.post('/password', async (req, res) => {
+  const current = String(req.body.current_password || '');
+  const next = String(req.body.new_password || '');
+  const confirm = String(req.body.confirm_password || '');
+  const user = res.locals.currentUser as UserRow;
+
+  if (!(await bcrypt.compare(current, user.password_hash))) {
+    setFlash(req, 'error', 'Mot de passe actuel incorrect.');
+    return res.redirect('/profile');
+  }
+  if (next.length < 8) {
+    setFlash(req, 'error', 'Le nouveau mot de passe doit contenir au moins 8 caractères.');
+    return res.redirect('/profile');
+  }
+  if (next !== confirm) {
+    setFlash(req, 'error', 'La confirmation ne correspond pas au nouveau mot de passe.');
+    return res.redirect('/profile');
+  }
+
+  const hash = await bcrypt.hash(next, 10);
+  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, user.id]);
+  setFlash(req, 'success', 'Mot de passe mis à jour.');
   res.redirect('/profile');
 });
 
