@@ -6,7 +6,8 @@ import path from 'path';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from './config/db';
 import { env } from './config/env';
-import { loadLocals, requireAuth } from './middleware/auth';
+import { loadLocals, requireAdmin, requireAuth } from './middleware/auth';
+import adminRoutes from './routes/admin';
 import applicationsRoutes from './routes/applications';
 import authRoutes from './routes/auth';
 import notificationsRoutes from './routes/notifications';
@@ -77,6 +78,7 @@ app.use('/offers', requireAuth, offersRoutes);
 app.use('/applications', requireAuth, applicationsRoutes);
 app.use('/searches', requireAuth, searchesRoutes);
 app.use('/notifications', requireAuth, notificationsRoutes);
+app.use('/admin', requireAuth, requireAdmin, adminRoutes);
 
 app.use((_req, res) => {
   res.status(404).render('error', { title: 'Introuvable', message: 'Cette page n\'existe pas.' });

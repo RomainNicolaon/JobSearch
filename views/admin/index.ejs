@@ -1,0 +1,69 @@
+<%- include('../partials/header') %>
+<div class="reveal mb-8">
+  <p class="mb-1 text-sm font-medium tracking-wide text-amber-400 uppercase">Administration</p>
+  <h1 class="text-3xl font-bold text-white">Vue d'ensemble</h1>
+</div>
+
+<div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="card reveal reveal-1 mb-0 flex flex-col gap-1">
+    <span class="text-3xl font-bold gradient-text"><%= totals.users %></span>
+    <span class="text-sm text-slate-400">utilisateur(s)</span>
+  </div>
+  <div class="card reveal reveal-1 mb-0 flex flex-col gap-1">
+    <span class="text-3xl font-bold gradient-text"><%= totals.applications %></span>
+    <span class="text-sm text-slate-400">candidature(s)</span>
+  </div>
+  <div class="card reveal reveal-2 mb-0 flex flex-col gap-1">
+    <span class="text-3xl font-bold gradient-text"><%= totals.searches %></span>
+    <span class="text-sm text-slate-400">recherche(s)</span>
+  </div>
+  <div class="card reveal reveal-3 mb-0 flex flex-col gap-1">
+    <span class="text-3xl font-bold gradient-text"><%= totals.notifications %></span>
+    <span class="text-sm text-slate-400">notification(s)</span>
+  </div>
+</div>
+
+<div class="card reveal overflow-x-auto">
+  <h2 class="mb-4 text-lg font-semibold text-white">Utilisateurs</h2>
+  <table class="w-full min-w-[720px] border-collapse text-sm">
+    <thead>
+      <tr class="border-b border-white/10 text-left text-xs tracking-wide text-slate-400 uppercase">
+        <th class="px-3 py-2 font-medium">Utilisateur</th>
+        <th class="px-3 py-2 font-medium">CV</th>
+        <th class="px-3 py-2 text-center font-medium">Candidatures</th>
+        <th class="px-3 py-2 text-center font-medium">Recherches</th>
+        <th class="px-3 py-2 text-center font-medium">Notifs</th>
+        <th class="px-3 py-2 font-medium">Dernière activité</th>
+        <th class="px-3 py-2 font-medium">Inscrit le</th>
+        <th class="px-3 py-2"></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% users.forEach((u) => { %>
+        <tr class="border-b border-white/5 transition-colors hover:bg-white/[0.03]">
+          <td class="px-3 py-3">
+            <div class="flex items-center gap-2">
+              <span class="font-medium text-slate-100"><%= u.name %></span>
+              <% if (u.is_admin) { %><span class="badge-status border-amber-400/30 bg-amber-400/10 text-amber-300">admin</span><% } %>
+            </div>
+            <div class="text-xs text-slate-500"><%= u.email %></div>
+          </td>
+          <td class="px-3 py-3">
+            <% if (u.has_cv) { %><span class="text-emerald-400">✓</span><% } else { %><span class="text-slate-600">—</span><% } %>
+          </td>
+          <td class="px-3 py-3 text-center tabular-nums"><%= u.app_count %></td>
+          <td class="px-3 py-3 text-center tabular-nums"><%= u.search_count %></td>
+          <td class="px-3 py-3 text-center tabular-nums"><%= u.notif_count %></td>
+          <td class="px-3 py-3 text-slate-400">
+            <%= u.last_application ? new Date(u.last_application).toLocaleDateString('fr-FR') : '—' %>
+          </td>
+          <td class="px-3 py-3 text-slate-400"><%= new Date(u.created_at).toLocaleDateString('fr-FR') %></td>
+          <td class="px-3 py-3 text-right">
+            <a class="btn btn-sm btn-secondary" href="/admin/users/<%= u.id %>">Détails</a>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/footer') %>
