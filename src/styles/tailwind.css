@@ -82,25 +82,25 @@
 
 @layer components {
   .btn {
-    @apply relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl border-0 bg-gradient-to-r from-brand-500 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white no-underline shadow-lg shadow-brand-500/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-brand-400 hover:to-violet-400 hover:text-white hover:no-underline hover:shadow-xl hover:shadow-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0;
+    @apply relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl border-0 bg-linear-to-r from-brand-500 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white no-underline shadow-lg shadow-brand-500/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-brand-400 hover:to-violet-400 hover:text-white hover:no-underline hover:shadow-xl hover:shadow-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0;
   }
   .btn-secondary {
     @apply border border-white/10 bg-white/5 text-slate-100 shadow-none backdrop-blur hover:border-white/20 hover:bg-white/10 hover:text-white hover:shadow-lg hover:shadow-black/20;
   }
   .btn-danger {
-    @apply bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-rose-500/25 hover:from-rose-400 hover:to-red-500 hover:shadow-rose-500/40;
+    @apply bg-linear-to-r from-rose-500 to-red-600 text-white shadow-rose-500/25 hover:from-rose-400 hover:to-red-500 hover:shadow-rose-500/40;
   }
   .btn-sm {
     @apply rounded-lg px-3.5 py-1.5 text-xs;
   }
 
   .card {
-    @apply mb-4 block rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-[0_10px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-all duration-300;
+    @apply mb-4 block rounded-2xl border border-white/10 bg-white/4 p-5 shadow-[0_10px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-all duration-300;
     animation: reveal 0.55s cubic-bezier(0.16, 0.84, 0.44, 1) both;
   }
   a.card:hover,
   .card-interactive:hover {
-    @apply -translate-y-1 border-brand-400/40 bg-white/[0.06] shadow-[0_20px_50px_-24px_rgba(99,102,241,0.55)];
+    @apply -translate-y-1 border-brand-400/40 bg-white/6 shadow-[0_20px_50px_-24px_rgba(99,102,241,0.55)];
   }
 
   .field {
@@ -129,7 +129,7 @@
   }
   .navlink::after {
     content: "";
-    @apply absolute -bottom-1 left-0 h-px w-0 bg-gradient-to-r from-brand-400 to-accent-400 transition-all duration-300;
+    @apply absolute -bottom-1 left-0 h-px w-0 bg-linear-to-r from-brand-400 to-accent-400 transition-all duration-300;
   }
   .navlink:hover::after {
     @apply w-full;
@@ -157,7 +157,7 @@
 
 @layer utilities {
   .gradient-text {
-    @apply bg-gradient-to-r from-brand-400 via-violet-400 to-accent-400 bg-clip-text text-transparent;
+    @apply bg-linear-to-r from-brand-400 via-violet-400 to-accent-400 bg-clip-text text-transparent;
   }
 
   .reveal {
