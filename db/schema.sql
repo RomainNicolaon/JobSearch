@@ -6,8 +6,19 @@ CREATE TABLE IF NOT EXISTS users (
   cv_path VARCHAR(500) NULL,
   cv_filename VARCHAR(255) NULL,
   cover_letter_template TEXT NULL,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+-- Ajoute is_admin si la table users existait déjà sans cette colonne (idempotent, MySQL + MariaDB)
+SET @has_is_admin := (SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'is_admin');
+SET @ddl_is_admin := IF(@has_is_admin = 0,
+  'ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0',
+  'DO 0');
+PREPARE stmt_is_admin FROM @ddl_is_admin;
+EXECUTE stmt_is_admin;
+DEALLOCATE PREPARE stmt_is_admin;
 
 CREATE TABLE IF NOT EXISTS saved_searches (
   id INT AUTO_INCREMENT PRIMARY KEY,

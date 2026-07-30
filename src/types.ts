@@ -19,6 +19,7 @@ export interface UserRow extends RowDataPacket {
   cv_path: string | null;
   cv_filename: string | null;
   cover_letter_template: string | null;
+  is_admin: number;
   created_at: Date;
 }
 

@@ -11,6 +11,10 @@ export const env = {
   baseUrl: str('BASE_URL', 'http://localhost:3000'),
   sessionSecret: str('SESSION_SECRET', 'dev-secret-a-changer'),
 
+  admin: {
+    email: str('ADMIN_EMAIL').trim().toLowerCase(),
+  },
+
   db: {
     host: str('DB_HOST', 'localhost'),
     port: Number(str('DB_PORT', '3306')),
