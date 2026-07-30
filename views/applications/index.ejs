@@ -1,5 +1,5 @@
 <%- include('../partials/header') %>
-<h1 class="mb-4 text-2xl font-bold">Mes candidatures</h1>
+<h1 class="mb-5 text-2xl font-bold text-white">Mes candidatures</h1>
 <form method="get" action="/applications" class="mb-4 max-w-xs">
   <label class="lbl mb-0">Filtrer par statut
     <select class="field" name="status" onchange="this.form.submit()">
@@ -12,7 +12,7 @@
 </form>
 
 <% if (applications.length === 0) { %>
-  <p class="text-slate-600">Aucune candidature<% if (filter) { %> avec ce statut<% } %> pour le moment. <a href="/offers">Rechercher des offres</a></p>
+  <p class="text-slate-400">Aucune candidature<% if (filter) { %> avec ce statut<% } %> pour le moment. <a href="/offers">Rechercher des offres</a></p>
 <% } %>
 
 <% applications.forEach((a) => { %>

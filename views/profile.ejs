@@ -1,5 +1,5 @@
 <%- include('partials/header') %>
-<h1 class="mb-4 text-2xl font-bold">Mon profil</h1>
+<h1 class="mb-5 text-2xl font-bold text-white">Mon profil</h1>
 <div class="grid items-start gap-4 md:grid-cols-2">
   <section class="card mb-0">
     <h2 class="mb-3 text-lg font-semibold">Informations & lettre de motivation</h2>
@@ -13,7 +13,7 @@
       <label class="lbl">Modèle de lettre de motivation
         <textarea class="field" name="cover_letter_template" rows="14"><%= currentUser.cover_letter_template ?? defaultTemplate %></textarea>
       </label>
-      <p class="hint">Variables remplacées automatiquement : <code class="rounded bg-slate-100 px-1">{{poste}}</code>, <code class="rounded bg-slate-100 px-1">{{entreprise}}</code>, <code class="rounded bg-slate-100 px-1">{{nom}}</code></p>
+      <p class="hint">Variables remplacées automatiquement : <code class="rounded bg-white/10 px-1 text-brand-300">{{poste}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{entreprise}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{nom}}</code></p>
       <button class="btn" type="submit">Enregistrer</button>
     </form>
   </section>

@@ -1,6 +1,6 @@
 <%- include('../partials/header') %>
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-  <h1 class="text-2xl font-bold">Notifications</h1>
+  <h1 class="text-2xl font-bold text-white">Notifications</h1>
   <% if (notifications.some((n) => !n.is_read)) { %>
     <form method="post" action="/notifications/read-all">
       <button class="btn btn-sm btn-secondary" type="submit">Tout marquer comme lu</button>
@@ -8,10 +8,10 @@
   <% } %>
 </div>
 <% if (notifications.length === 0) { %>
-  <p class="text-slate-600">Aucune notification. Sauvegardez une <a href="/offers">recherche</a> avec alertes pour être prévenu des nouvelles offres.</p>
+  <p class="text-slate-400">Aucune notification. Sauvegardez une <a href="/offers">recherche</a> avec alertes pour être prévenu des nouvelles offres.</p>
 <% } %>
 <% notifications.forEach((n) => { %>
-  <div class="card<%= n.is_read ? '' : ' border-l-4 border-l-blue-600' %>">
+  <div class="card<%= n.is_read ? '' : ' border-l-4 border-l-brand-500' %>">
     <h3 class="font-semibold"><%= n.title %></h3>
     <% if (n.body) { %><p class="meta"><%= n.body %></p><% } %>
     <p class="meta"><%= new Date(n.created_at).toLocaleString('fr-FR') %></p>

@@ -1,7 +1,7 @@
 <%- include('../partials/header') %>
 <p class="mb-3"><a href="/offers">&larr; Retour aux offres</a></p>
 <div class="card">
-  <h1 class="mb-2 text-2xl font-bold"><%= offer.intitule %></h1>
+  <h1 class="mb-2 text-2xl font-bold text-white"><%= offer.intitule %></h1>
   <p class="meta"><%= offer.entreprise?.nom ?? 'Entreprise non précisée' %><% if (offer.lieuTravail?.libelle) { %> — <%= offer.lieuTravail.libelle %><% } %></p>
   <p class="meta">
     <%= offer.typeContratLibelle ?? offer.typeContrat ?? '' %>

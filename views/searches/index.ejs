@@ -1,7 +1,7 @@
 <%- include('../partials/header') %>
-<h1 class="mb-4 text-2xl font-bold">Mes recherches sauvegardées</h1>
+<h1 class="mb-5 text-2xl font-bold text-white">Mes recherches sauvegardées</h1>
 <% if (searches.length === 0) { %>
-  <p class="text-slate-600">Aucune recherche sauvegardée. Lancez une <a href="/offers">recherche</a> puis cliquez sur « Sauvegarder + alertes ».</p>
+  <p class="text-slate-400">Aucune recherche sauvegardée. Lancez une <a href="/offers">recherche</a> puis cliquez sur « Sauvegarder + alertes ».</p>
 <% } %>
 <% searches.forEach((s) => { %>
   <div class="card">

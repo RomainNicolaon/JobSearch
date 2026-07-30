@@ -1,61 +1,237 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------------------
+   JobSearch — thème « tech » sombre, glassmorphism, animations
+--------------------------------------------------------------------------- */
+
+@theme {
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-accent-400: #22d3ee;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply text-slate-200 antialiased;
+    background-color: #05070f;
+    background-attachment: fixed;
+  }
+
+  /* Halos de couleur diffus en fond */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      radial-gradient(55rem 55rem at 12% -12%, rgba(99, 102, 241, 0.22), transparent 60%),
+      radial-gradient(45rem 45rem at 105% 5%, rgba(34, 211, 238, 0.14), transparent 55%),
+      radial-gradient(40rem 40rem at 50% 118%, rgba(139, 92, 246, 0.16), transparent 60%);
+  }
+
+  /* Grille technique animée */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: -2px;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+    background-size: 46px 46px;
+    -webkit-mask-image: radial-gradient(circle at 50% 22%, black, transparent 78%);
+    mask-image: radial-gradient(circle at 50% 22%, black, transparent 78%);
+    animation: grid-pan 40s linear infinite;
+  }
+
   a {
-    @apply text-blue-600 hover:underline;
+    @apply text-brand-400 no-underline transition-colors duration-200 hover:text-white hover:no-underline;
+  }
+
+  ::selection {
+    background: rgba(99, 102, 241, 0.35);
+    color: #fff;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.45);
+    background-clip: content-box;
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-block cursor-pointer rounded-lg border-0 bg-blue-600 px-4 py-2 text-sm font-semibold text-white no-underline transition-colors hover:bg-blue-700 hover:no-underline disabled:cursor-not-allowed disabled:bg-slate-400;
+    @apply relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-xl border-0 bg-gradient-to-r from-brand-500 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white no-underline shadow-lg shadow-brand-500/25 transition-all duration-200 hover:-translate-y-0.5 hover:from-brand-400 hover:to-violet-400 hover:text-white hover:no-underline hover:shadow-xl hover:shadow-brand-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0;
   }
   .btn-secondary {
-    @apply bg-slate-200 text-slate-900 hover:bg-slate-300;
+    @apply border border-white/10 bg-white/5 text-slate-100 shadow-none backdrop-blur hover:border-white/20 hover:bg-white/10 hover:text-white hover:shadow-lg hover:shadow-black/20;
   }
   .btn-danger {
-    @apply bg-red-600 hover:bg-red-700;
+    @apply bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-rose-500/25 hover:from-rose-400 hover:to-red-500 hover:shadow-rose-500/40;
   }
   .btn-sm {
-    @apply px-3 py-1.5 text-xs;
+    @apply rounded-lg px-3.5 py-1.5 text-xs;
   }
+
   .card {
-    @apply mb-4 block rounded-xl border border-slate-200 bg-white p-5 shadow-sm;
+    @apply mb-4 block rounded-2xl border border-white/10 bg-white/[0.04] p-5 shadow-[0_10px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl transition-all duration-300;
+    animation: reveal 0.55s cubic-bezier(0.16, 0.84, 0.44, 1) both;
   }
+  a.card:hover,
+  .card-interactive:hover {
+    @apply -translate-y-1 border-brand-400/40 bg-white/[0.06] shadow-[0_20px_50px_-24px_rgba(99,102,241,0.55)];
+  }
+
   .field {
-    @apply mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500;
+    @apply mt-1 block w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-slate-100 shadow-inner shadow-black/20 transition-all duration-200 placeholder:text-slate-500 focus:border-brand-400/60 focus:bg-white/[0.07] focus:ring-2 focus:ring-brand-400/30 focus:outline-none disabled:bg-white/5 disabled:text-slate-500;
   }
+  .field option {
+    @apply bg-slate-900 text-slate-100;
+  }
+
   .lbl {
-    @apply mb-3 block text-sm font-semibold text-slate-700;
+    @apply mb-3 block text-sm font-medium text-slate-300;
   }
   .meta {
-    @apply my-1 text-sm text-slate-500;
+    @apply my-1 text-sm text-slate-400;
   }
   .hint {
-    @apply text-sm text-slate-500;
+    @apply text-sm text-slate-400;
   }
+
   .alert-error {
-    @apply mb-4 rounded-lg border border-red-300 bg-red-100 px-4 py-3 text-sm text-red-800;
+    @apply mb-4 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur;
   }
+
   .navlink {
-    @apply text-slate-300 no-underline hover:text-white hover:no-underline;
+    @apply relative text-sm font-medium text-slate-300 no-underline transition-colors duration-200 hover:text-white hover:no-underline;
   }
+  .navlink::after {
+    content: "";
+    @apply absolute -bottom-1 left-0 h-px w-0 bg-gradient-to-r from-brand-400 to-accent-400 transition-all duration-300;
+  }
+  .navlink:hover::after {
+    @apply w-full;
+  }
+
   .badge-status {
-    @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-bold;
+    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold;
   }
   .status-envoyee {
-    @apply bg-blue-100 text-blue-800;
+    @apply border-sky-400/30 bg-sky-400/10 text-sky-300;
   }
   .status-relancee {
-    @apply bg-amber-100 text-amber-800;
+    @apply border-amber-400/30 bg-amber-400/10 text-amber-300;
   }
   .status-entretien {
-    @apply bg-violet-100 text-violet-800;
+    @apply border-violet-400/30 bg-violet-400/10 text-violet-300;
   }
   .status-refusee {
-    @apply bg-red-100 text-red-800;
+    @apply border-rose-400/30 bg-rose-400/10 text-rose-300;
   }
   .status-acceptee {
-    @apply bg-green-100 text-green-800;
+    @apply border-emerald-400/30 bg-emerald-400/10 text-emerald-300;
+  }
+}
+
+@layer utilities {
+  .gradient-text {
+    @apply bg-gradient-to-r from-brand-400 via-violet-400 to-accent-400 bg-clip-text text-transparent;
+  }
+
+  .reveal {
+    animation: reveal 0.6s cubic-bezier(0.16, 0.84, 0.44, 1) both;
+  }
+  .reveal-1 {
+    animation: reveal 0.6s cubic-bezier(0.16, 0.84, 0.44, 1) 0.08s both;
+  }
+  .reveal-2 {
+    animation: reveal 0.6s cubic-bezier(0.16, 0.84, 0.44, 1) 0.16s both;
+  }
+  .reveal-3 {
+    animation: reveal 0.6s cubic-bezier(0.16, 0.84, 0.44, 1) 0.24s both;
+  }
+
+  .float {
+    animation: float 6s ease-in-out infinite;
+  }
+
+  /* Effet de balayage lumineux au survol (à combiner avec .card / .btn) */
+  .sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .sheen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.12) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.7s ease;
+  }
+  .sheen:hover::before {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes grid-pan {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 46px 46px, 46px 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

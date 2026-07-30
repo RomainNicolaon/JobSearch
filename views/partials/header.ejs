@@ -9,26 +9,31 @@
   <script defer src="/vendor/notyf/notyf.min.js"></script>
   <script defer src="/js/app.js"></script>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900">
-<header class="bg-slate-900">
+<body class="min-h-screen text-slate-200">
+<header class="sticky top-0 z-40 border-b border-white/10 bg-[#05070f]/80 backdrop-blur-xl">
   <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-    <a href="/" class="text-lg font-bold text-white no-underline hover:no-underline">JobSearch</a>
-    <nav class="flex flex-wrap items-center gap-4 text-sm">
+    <a href="/" class="group flex items-center gap-2 text-lg font-bold no-underline hover:no-underline">
+      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-accent-400 text-white shadow-lg shadow-brand-500/30 transition-transform duration-300 group-hover:rotate-6">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M9 7V5h6v2"/></svg>
+      </span>
+      <span class="gradient-text">JobSearch</span>
+    </a>
+    <nav class="flex flex-wrap items-center gap-5 text-sm">
       <% if (currentUser) { %>
         <a class="navlink" href="/offers">Offres</a>
         <a class="navlink" href="/searches">Mes recherches</a>
         <a class="navlink" href="/applications">Candidatures</a>
-        <a class="navlink" href="/notifications">Notifications<% if (unreadCount > 0) { %> <span class="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"><%= unreadCount %></span><% } %></a>
+        <a class="navlink" href="/notifications">Notifications<% if (unreadCount > 0) { %> <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-gradient-to-r from-rose-500 to-red-600 px-1.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-rose-500/30"><%= unreadCount %></span><% } %></a>
         <a class="navlink" href="/profile">Profil</a>
         <form action="/logout" method="post" class="inline">
-          <button class="cursor-pointer border-0 bg-transparent p-0 text-sm text-slate-300 hover:text-white" type="submit">Déconnexion</button>
+          <button class="cursor-pointer border-0 bg-transparent p-0 text-sm font-medium text-slate-400 transition-colors hover:text-white" type="submit">Déconnexion</button>
         </form>
       <% } else { %>
         <a class="navlink" href="/login">Connexion</a>
-        <a class="navlink" href="/register">Inscription</a>
+        <a class="btn btn-sm" href="/register">Inscription</a>
       <% } %>
     </nav>
   </div>
 </header>
-<main class="mx-auto max-w-5xl px-4 py-6">
+<main class="mx-auto max-w-5xl px-4 py-8">
 <% if (flash) { %><script>window.__FLASH__ = <%- JSON.stringify(flash).replace(/</g, '\\u003c') %>;</script><% } %>
