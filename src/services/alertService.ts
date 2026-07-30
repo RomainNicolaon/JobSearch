@@ -3,7 +3,7 @@ import { pool } from '../config/db';
 import { env } from '../config/env';
 import type { FtOffer, SavedSearchRow } from '../types';
 import { searchOffers } from './franceTravail';
-import { sendMail } from './mailer';
+import { renderEmail, sendMail } from './mailer';
 
 interface SearchWithUser extends SavedSearchRow {
   user_email: string;
@@ -100,6 +100,16 @@ export async function runAlerts(): Promise<void> {
         to: email,
         subject: `JobSearch : ${items.length} nouvelle(s) offre(s) pour vous`,
         text: `Bonjour ${name},\n\nDe nouvelles offres correspondent à vos recherches sauvegardées :\n\n${lines}\n\n— JobSearch`,
+        html: renderEmail({
+          heading: `${items.length} nouvelle(s) offre(s) pour vous`,
+          intro: `Bonjour ${name}, de nouvelles offres correspondent à vos recherches sauvegardées :`,
+          blocks: items.map((i) => ({
+            title: i.title,
+            subtitle: `${i.company ? i.company + ' · ' : ''}recherche « ${i.searchLabel} »`,
+            url: `${env.baseUrl}/offers/${i.offerId}`,
+          })),
+          button: { label: 'Voir toutes les offres', url: `${env.baseUrl}/offers` },
+        }),
       });
     } catch (err) {
       console.error(`[alerts] envoi de l'email récapitulatif à ${email} en échec :`, err);

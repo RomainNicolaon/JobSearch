@@ -1,8 +1,10 @@
 import { Router } from 'express';
+import fs from 'fs';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { APPLICATION_STATUSES, CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import type { ApplicationRow, NotificationRow, SavedSearchRow, UserRow } from '../types';
+import { setFlash } from '../utils';
 
 const router = Router();
 
@@ -77,6 +79,33 @@ router.get('/users/:id', async (req, res) => {
     contractTypes: CONTRACT_TYPES,
     experienceLevels: EXPERIENCE_LEVELS,
   });
+});
+
+/** Supprime un utilisateur et toutes ses données (cascade). */
+router.post('/users/:id/delete', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    setFlash(req, 'error', 'Utilisateur introuvable.');
+    return res.redirect('/admin');
+  }
+  if (id === req.session.userId) {
+    setFlash(req, 'error', 'Vous ne pouvez pas supprimer votre propre compte.');
+    return res.redirect(`/admin/users/${id}`);
+  }
+
+  const [rows] = await pool.query<UserRow[]>('SELECT cv_path FROM users WHERE id = ?', [id]);
+  const user = rows[0];
+  if (!user) {
+    setFlash(req, 'error', 'Utilisateur introuvable.');
+    return res.redirect('/admin');
+  }
+
+  await pool.query('DELETE FROM users WHERE id = ?', [id]);
+  if (user.cv_path) {
+    fs.promises.unlink(user.cv_path).catch(() => undefined);
+  }
+  setFlash(req, 'success', 'Utilisateur supprimé.');
+  res.redirect('/admin');
 });
 
 export default router;

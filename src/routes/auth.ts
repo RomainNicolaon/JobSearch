@@ -4,7 +4,7 @@ import { Router, type Request } from 'express';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
-import { sendMail } from '../services/mailer';
+import { renderEmail, sendMail } from '../services/mailer';
 import { AppError, type UserRow } from '../types';
 import { setFlash } from '../utils';
 
@@ -124,6 +124,12 @@ router.post('/forgot', async (req, res) => {
           '',
           "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
         ].join('\n'),
+        html: renderEmail({
+          heading: 'Réinitialisation de votre mot de passe',
+          intro: `Bonjour ${user.name}, vous avez demandé à réinitialiser votre mot de passe. Cliquez sur le bouton ci-dessous pour en choisir un nouveau.`,
+          button: { label: 'Réinitialiser mon mot de passe', url: link },
+          outro: "Ce lien est valable 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.",
+        }),
       });
     } catch (err) {
       console.error('[forgot] envoi email échoué :', err);
