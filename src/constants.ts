@@ -1,0 +1,31 @@
+export const CONTRACT_TYPES: Record<string, string> = {
+  CDI: 'CDI',
+  CDD: 'CDD',
+  MIS: 'Intérim',
+  SAI: 'Saisonnier',
+};
+
+export const EXPERIENCE_LEVELS: Record<string, string> = {
+  '1': "Moins d'un an",
+  '2': 'De 1 à 3 ans',
+  '3': 'Plus de 3 ans',
+};
+
+export const APPLICATION_STATUSES: Record<string, string> = {
+  envoyee: 'Envoyée',
+  relancee: 'Relancée',
+  entretien: 'Entretien',
+  refusee: 'Refusée',
+  acceptee: 'Acceptée',
+};
+
+export const DEFAULT_COVER_LETTER = `Madame, Monsieur,
+
+Je me permets de vous adresser ma candidature au poste de {{poste}} au sein de {{entreprise}}.
+
+Vous trouverez ci-joint mon CV détaillant mon parcours et mes compétences. Mon profil correspond aux attentes de ce poste et je serais ravi(e) de pouvoir vous en dire plus lors d'un entretien.
+
+Je reste à votre entière disposition.
+
+Cordialement,
+{{nom}}`;

@@ -1,0 +1,19 @@
+<%- include('../partials/header') %>
+<div class="card mx-auto mt-8 max-w-md">
+  <h1 class="mb-4 text-2xl font-bold">Inscription</h1>
+  <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
+  <form method="post" action="/register" class="space-y-4">
+    <label class="lbl">Nom complet
+      <input class="field" type="text" name="name" value="<%= values.name ?? '' %>" maxlength="100" required autofocus>
+    </label>
+    <label class="lbl">Email
+      <input class="field" type="email" name="email" value="<%= values.email ?? '' %>" required>
+    </label>
+    <label class="lbl">Mot de passe (8 caractères minimum)
+      <input class="field" type="password" name="password" minlength="8" required>
+    </label>
+    <button class="btn w-full" type="submit">Créer mon compte</button>
+  </form>
+  <p class="mt-4 text-sm text-slate-600">Déjà un compte ? <a href="/login">Connectez-vous</a></p>
+</div>
+<%- include('../partials/footer') %>

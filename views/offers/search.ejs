@@ -1,0 +1,73 @@
+<%- include('../partials/header') %>
+<h1 class="mb-4 text-2xl font-bold">Rechercher des offres</h1>
+<form method="get" action="/offers" class="card">
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <label class="lbl mb-0">Mots-clés
+      <input class="field" type="text" name="keywords" value="<%= q.keywords ?? '' %>" placeholder="développeur web, comptable…">
+    </label>
+    <label class="lbl mb-0">Type de contrat
+      <select class="field" name="contractType">
+        <option value="">Tous</option>
+        <% Object.entries(contractTypes).forEach(([code, lbl]) => { %>
+          <option value="<%= code %>" <%= q.contractType === code ? 'selected' : '' %>><%= lbl %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label class="lbl mb-0">Expérience
+      <select class="field" name="experience">
+        <option value="">Toutes</option>
+        <% Object.entries(experienceLevels).forEach(([code, lbl]) => { %>
+          <option value="<%= code %>" <%= q.experience === code ? 'selected' : '' %>><%= lbl %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label class="lbl mb-0">Département
+      <input class="field" type="text" name="department" value="<%= q.department ?? '' %>" placeholder="75" maxlength="3">
+    </label>
+    <label class="lbl mb-0">Salaire annuel min (€)
+      <input class="field" type="number" name="salaryMin" value="<%= q.salaryMin ?? '' %>" min="0" step="1000">
+    </label>
+  </div>
+  <button class="btn mt-4" type="submit">Rechercher</button>
+</form>
+
+<% if (error) { %><div class="alert-error"><%= error %></div><% } %>
+
+<% if (results) { %>
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <h2 class="text-lg font-semibold"><%= results.total %> offre(s) trouvée(s)</h2>
+    <form method="post" action="/searches" class="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="keywords" value="<%= q.keywords ?? '' %>">
+      <input type="hidden" name="contract_type" value="<%= q.contractType ?? '' %>">
+      <input type="hidden" name="experience" value="<%= q.experience ?? '' %>">
+      <input type="hidden" name="location" value="<%= q.department ?? '' %>">
+      <input type="hidden" name="salary_min" value="<%= q.salaryMin ?? '' %>">
+      <input class="field mt-0 w-52" type="text" name="label" placeholder="Nom de la recherche" value="<%= q.keywords ?? '' %>">
+      <button class="btn btn-secondary" type="submit">Sauvegarder + alertes</button>
+    </form>
+  </div>
+  <% if (q.salaryMin) { %>
+    <p class="hint mb-3">Filtre salaire indicatif : les offres sans salaire précisé sont conservées.</p>
+  <% } %>
+  <% if (results.offers.length === 0) { %>
+    <p class="text-slate-600">Aucune offre sur cette page.</p>
+  <% } %>
+  <div>
+    <% results.offers.forEach((o) => { %>
+      <a class="card text-slate-900 no-underline transition-colors hover:border-blue-500 hover:no-underline" href="/offers/<%= o.id %>">
+        <h3 class="mb-1 font-semibold"><%= o.intitule %></h3>
+        <p class="meta"><%= o.entreprise?.nom ?? 'Entreprise non précisée' %><% if (o.lieuTravail?.libelle) { %> — <%= o.lieuTravail.libelle %><% } %></p>
+        <p class="meta">
+          <%= o.typeContratLibelle ?? o.typeContrat ?? '' %>
+          <% if (o.experienceLibelle) { %> · <%= o.experienceLibelle %><% } %>
+          <% if (o.salaire?.libelle) { %> · <%= o.salaire.libelle %><% } %>
+        </p>
+      </a>
+    <% }) %>
+  </div>
+  <div class="my-4 flex justify-center gap-2">
+    <% if (prevUrl) { %><a class="btn btn-secondary" href="<%= prevUrl %>">Page précédente</a><% } %>
+    <% if (nextUrl) { %><a class="btn btn-secondary" href="<%= nextUrl %>">Page suivante</a><% } %>
+  </div>
+<% } %>
+<%- include('../partials/footer') %>

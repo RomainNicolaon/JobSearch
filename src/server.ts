@@ -1,0 +1,129 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import session from 'express-session';
+import MySQLStoreFactory from 'express-mysql-session';
+import cron from 'node-cron';
+import path from 'path';
+import type { RowDataPacket } from 'mysql2';
+import { pool } from './config/db';
+import { env } from './config/env';
+import { loadLocals, requireAuth } from './middleware/auth';
+import applicationsRoutes from './routes/applications';
+import authRoutes from './routes/auth';
+import notificationsRoutes from './routes/notifications';
+import offersRoutes from './routes/offers';
+import profileRoutes from './routes/profile';
+import searchesRoutes from './routes/searches';
+import { runAlerts } from './services/alertService';
+
+const app = express();
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(process.cwd(), 'views'));
+
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(process.cwd(), 'public')));
+app.use('/vendor/notyf', express.static(path.join(process.cwd(), 'node_modules', 'notyf')));
+app.use('/vendor/pdfjs', express.static(path.join(process.cwd(), 'node_modules', 'pdfjs-dist', 'build')));
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const MySQLStore = MySQLStoreFactory(session as any);
+const sessionStore = new MySQLStore({
+  host: env.db.host,
+  port: env.db.port,
+  user: env.db.user,
+  password: env.db.password,
+  database: env.db.database,
+  createDatabaseTable: true,
+});
+
+app.use(
+  session({
+    secret: env.sessionSecret,
+    store: sessionStore as unknown as session.Store,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: 1000 * 60 * 60 * 24 * 14, // 14 jours
+    },
+  }),
+);
+
+app.use(loadLocals);
+
+app.get('/', async (req, res) => {
+  if (!req.session.userId) {
+    return res.render('index', { title: 'Accueil', stats: null });
+  }
+  const uid = req.session.userId;
+  const [appCounts] = await pool.query<RowDataPacket[]>(
+    'SELECT COUNT(*) AS c FROM applications WHERE user_id = ?',
+    [uid],
+  );
+  const [searchCounts] = await pool.query<RowDataPacket[]>(
+    'SELECT COUNT(*) AS c FROM saved_searches WHERE user_id = ?',
+    [uid],
+  );
+  res.render('index', {
+    title: 'Accueil',
+    stats: { applications: appCounts[0].c as number, searches: searchCounts[0].c as number },
+  });
+});
+
+app.use('/', authRoutes);
+app.use('/profile', requireAuth, profileRoutes);
+app.use('/offers', requireAuth, offersRoutes);
+app.use('/applications', requireAuth, applicationsRoutes);
+app.use('/searches', requireAuth, searchesRoutes);
+app.use('/notifications', requireAuth, notificationsRoutes);
+
+app.use((_req, res) => {
+  res.status(404).render('error', { title: 'Introuvable', message: 'Cette page n\'existe pas.' });
+});
+
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error(err);
+  res.status(500).render('error', { title: 'Erreur', message: 'Une erreur interne est survenue. Réessayez plus tard.' });
+});
+
+if (env.alerts.enabled) {
+  cron.schedule(env.alerts.cron, () => {
+    runAlerts().catch((err) => console.error('[alerts] exécution en échec :', err));
+  });
+  console.log(`[alerts] planifiées (cron : ${env.alerts.cron})`);
+}
+
+// Vérifie la connexion MySQL avant d'accepter des requêtes,
+// pour échouer immédiatement avec un message clair.
+async function start(): Promise<void> {
+  try {
+    const conn = await pool.getConnection();
+    conn.release();
+  } catch (err) {
+    const code = (err as { code?: string }).code ?? '';
+    console.error(`\nImpossible de se connecter à MySQL (${env.db.host}:${env.db.port}) — ${code || err}`);
+    if (code === 'ETIMEDOUT' || code === 'EHOSTUNREACH') {
+      console.error(
+        [
+          'Le serveur ne répond pas. Si votre base est hébergée (o2switch…) :',
+          '  1. Ouvrez cPanel → « MySQL distant » (Remote MySQL)',
+          '  2. Ajoutez votre IP publique actuelle dans la liste des hôtes autorisés',
+          '  3. Relancez le serveur',
+          'Sinon, vérifiez DB_HOST/DB_PORT dans .env ou démarrez votre MySQL local.',
+        ].join('\n'),
+      );
+    } else if (code === 'ECONNREFUSED') {
+      console.error('Connexion refusée : MySQL est-il démarré ? Vérifiez DB_HOST/DB_PORT dans .env.');
+    } else if (code === 'ER_ACCESS_DENIED_ERROR') {
+      console.error('Identifiants refusés : vérifiez DB_USER/DB_PASSWORD dans .env.');
+    }
+    process.exit(1);
+  }
+
+  app.listen(env.port, () => {
+    console.log(`JobSearch démarré sur ${env.baseUrl}`);
+  });
+}
+
+start();

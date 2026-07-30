@@ -1,0 +1,82 @@
+import type { RowDataPacket } from 'mysql2';
+import 'express-session';
+
+declare module 'express-session' {
+  interface SessionData {
+    userId?: number;
+    flash?: { type: 'success' | 'error'; message: string };
+  }
+}
+
+/** Erreur métier destinée à être affichée à l'utilisateur. */
+export class AppError extends Error {}
+
+export interface UserRow extends RowDataPacket {
+  id: number;
+  email: string;
+  password_hash: string;
+  name: string;
+  cv_path: string | null;
+  cv_filename: string | null;
+  cover_letter_template: string | null;
+  created_at: Date;
+}
+
+export interface SavedSearchRow extends RowDataPacket {
+  id: number;
+  user_id: number;
+  label: string;
+  keywords: string | null;
+  contract_type: string | null;
+  experience: string | null;
+  salary_min: number | null;
+  location: string | null;
+  alerts_enabled: number;
+  email_alerts: number;
+  created_at: Date;
+}
+
+export type ApplicationStatus = 'envoyee' | 'relancee' | 'entretien' | 'refusee' | 'acceptee';
+
+export interface ApplicationRow extends RowDataPacket {
+  id: number;
+  user_id: number;
+  offer_id: string;
+  offer_title: string;
+  company: string | null;
+  offer_url: string | null;
+  contact_email: string | null;
+  method: 'email_auto' | 'manual';
+  status: ApplicationStatus;
+  notes: string | null;
+  applied_at: Date;
+  updated_at: Date;
+}
+
+export interface NotificationRow extends RowDataPacket {
+  id: number;
+  user_id: number;
+  type: string;
+  title: string;
+  body: string | null;
+  offer_id: string | null;
+  url: string | null;
+  is_read: number;
+  created_at: Date;
+}
+
+/** Offre renvoyée par l'API France Travail (champs utilisés). */
+export interface FtOffer {
+  id: string;
+  intitule: string;
+  description?: string;
+  dateCreation?: string;
+  entreprise?: { nom?: string };
+  lieuTravail?: { libelle?: string };
+  typeContrat?: string;
+  typeContratLibelle?: string;
+  experienceLibelle?: string;
+  salaire?: { libelle?: string; commentaire?: string };
+  contact?: { nom?: string; courriel?: string; urlPostulation?: string };
+  origineOffre?: { urlOrigine?: string };
+}

@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+<h1 class="mb-4 text-2xl font-bold">Mon profil</h1>
+<div class="grid items-start gap-4 md:grid-cols-2">
+  <section class="card mb-0">
+    <h2 class="mb-3 text-lg font-semibold">Informations & lettre de motivation</h2>
+    <form method="post" action="/profile" class="space-y-4">
+      <label class="lbl">Nom complet
+        <input class="field" type="text" name="name" value="<%= currentUser.name %>" maxlength="100" required>
+      </label>
+      <label class="lbl">Email
+        <input class="field" type="email" value="<%= currentUser.email %>" disabled>
+      </label>
+      <label class="lbl">Modèle de lettre de motivation
+        <textarea class="field" name="cover_letter_template" rows="14"><%= currentUser.cover_letter_template ?? defaultTemplate %></textarea>
+      </label>
+      <p class="hint">Variables remplacées automatiquement : <code class="rounded bg-slate-100 px-1">{{poste}}</code>, <code class="rounded bg-slate-100 px-1">{{entreprise}}</code>, <code class="rounded bg-slate-100 px-1">{{nom}}</code></p>
+      <button class="btn" type="submit">Enregistrer</button>
+    </form>
+  </section>
+  <section class="card mb-0">
+    <h2 class="mb-3 text-lg font-semibold">Mon CV</h2>
+    <% if (currentUser.cv_path) { %>
+      <p class="mb-2 text-sm">CV actuel : <strong><%= currentUser.cv_filename %></strong></p>
+      <div class="mb-4 flex flex-wrap gap-2">
+        <a class="btn btn-sm" href="/profile/cv/view">Lire dans l'app</a>
+        <a class="btn btn-sm btn-secondary" href="/profile/cv">Télécharger</a>
+      </div>
+    <% } else { %>
+      <p class="hint mb-3">Aucun CV pour le moment — il est requis pour la candidature automatique par email.</p>
+    <% } %>
+    <form method="post" action="/profile/cv" enctype="multipart/form-data" class="space-y-4">
+      <label class="lbl">Fichier PDF (5 Mo max)
+        <input class="field" type="file" name="cv" accept="application/pdf" required>
+      </label>
+      <button class="btn" type="submit"><%= currentUser.cv_path ? 'Remplacer mon CV' : 'Ajouter mon CV' %></button>
+    </form>
+  </section>
+</div>
+<%- include('partials/footer') %>

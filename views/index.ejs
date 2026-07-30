@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<% if (currentUser) { %>
+  <h1 class="mb-4 text-2xl font-bold">Bonjour <%= currentUser.name %></h1>
+  <% if (!currentUser.cv_path) { %>
+    <div class="alert-error">Ajoutez votre CV dans votre <a href="/profile">profil</a> pour activer la candidature automatique.</div>
+  <% } %>
+  <div class="mb-6 grid gap-4 sm:grid-cols-3">
+    <a class="card mb-0 flex flex-col items-center no-underline hover:border-blue-500 hover:no-underline" href="/applications">
+      <span class="text-3xl font-bold text-blue-600"><%= stats.applications %></span>
+      <span class="text-sm text-slate-600">candidature(s)</span>
+    </a>
+    <a class="card mb-0 flex flex-col items-center no-underline hover:border-blue-500 hover:no-underline" href="/searches">
+      <span class="text-3xl font-bold text-blue-600"><%= stats.searches %></span>
+      <span class="text-sm text-slate-600">recherche(s) sauvegardée(s)</span>
+    </a>
+    <a class="card mb-0 flex flex-col items-center no-underline hover:border-blue-500 hover:no-underline" href="/notifications">
+      <span class="text-3xl font-bold text-blue-600"><%= unreadCount %></span>
+      <span class="text-sm text-slate-600">notification(s) non lue(s)</span>
+    </a>
+  </div>
+  <a class="btn" href="/offers">Rechercher des offres</a>
+<% } else { %>
+  <div class="py-16 text-center">
+    <h1 class="mb-4 text-3xl font-bold">Trouvez votre prochain emploi</h1>
+    <p class="mx-auto mb-6 max-w-2xl text-slate-600">Recherchez parmi les offres France Travail selon vos critères (poste, contrat, expérience, salaire, lieu), postulez en un clic avec votre CV, suivez vos candidatures et recevez des alertes sur l'app et par email.</p>
+    <div class="flex justify-center gap-3">
+      <a class="btn" href="/register">Créer un compte</a>
+      <a class="btn btn-secondary" href="/login">Se connecter</a>
+    </div>
+  </div>
+<% } %>
+<%- include('partials/footer') %>

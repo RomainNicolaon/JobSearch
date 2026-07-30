@@ -1,0 +1,25 @@
+<%- include('partials/header') %>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <h1 class="text-2xl font-bold">Mon CV — <%= currentUser.cv_filename %></h1>
+  <div class="flex flex-wrap gap-2">
+    <a class="btn btn-sm btn-secondary" href="/profile">Retour au profil</a>
+    <a class="btn btn-sm" href="/profile/cv">Télécharger</a>
+  </div>
+</div>
+<div class="card flex flex-col items-center">
+  <div class="mb-3 flex flex-wrap items-center justify-center gap-2">
+    <button id="pdf-prev" class="btn btn-sm btn-secondary" type="button">Page précédente</button>
+    <span id="pdf-page-info" class="min-w-16 text-center text-sm text-slate-600">…</span>
+    <button id="pdf-next" class="btn btn-sm btn-secondary" type="button">Page suivante</button>
+    <span class="mx-2 h-5 w-px bg-slate-300"></span>
+    <button id="pdf-zoom-out" class="btn btn-sm btn-secondary" type="button" aria-label="Zoom arrière">&minus;</button>
+    <span id="pdf-zoom-info" class="min-w-14 text-center text-sm text-slate-600">125&nbsp;%</span>
+    <button id="pdf-zoom-in" class="btn btn-sm btn-secondary" type="button" aria-label="Zoom avant">+</button>
+  </div>
+  <p id="pdf-error" class="alert-error hidden">Impossible de charger le PDF.</p>
+  <div class="max-h-[75vh] max-w-full overflow-auto">
+    <canvas id="pdf-canvas" data-url="/profile/cv/file" class="border border-slate-300 shadow"></canvas>
+  </div>
+</div>
+<script type="module" src="/js/pdf-viewer.js"></script>
+<%- include('partials/footer') %>

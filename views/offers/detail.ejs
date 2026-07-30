@@ -1,0 +1,44 @@
+<%- include('../partials/header') %>
+<p class="mb-3"><a href="/offers">&larr; Retour aux offres</a></p>
+<div class="card">
+  <h1 class="mb-2 text-2xl font-bold"><%= offer.intitule %></h1>
+  <p class="meta"><%= offer.entreprise?.nom ?? 'Entreprise non précisée' %><% if (offer.lieuTravail?.libelle) { %> — <%= offer.lieuTravail.libelle %><% } %></p>
+  <p class="meta">
+    <%= offer.typeContratLibelle ?? offer.typeContrat ?? '' %>
+    <% if (offer.experienceLibelle) { %> · <%= offer.experienceLibelle %><% } %>
+    <% if (offer.salaire?.libelle) { %> · <%= offer.salaire.libelle %><% } %>
+    <% if (offer.dateCreation) { %> · publiée le <%= new Date(offer.dateCreation).toLocaleDateString('fr-FR') %><% } %>
+  </p>
+  <div class="mt-4 text-sm leading-relaxed whitespace-pre-wrap"><%= offer.description ?? '' %></div>
+</div>
+
+<div class="card">
+  <h2 class="mb-3 text-lg font-semibold">Postuler</h2>
+  <% if (application) { %>
+    <p class="mb-3 text-sm">Vous avez postulé à cette offre le <%= new Date(application.applied_at).toLocaleDateString('fr-FR') %> — statut : <span class="badge-status status-<%= application.status %>"><%= statuses[application.status] %></span></p>
+    <a class="btn btn-secondary" href="/applications">Voir mes candidatures</a>
+  <% } else { %>
+    <% if (offer.contact?.courriel) { %>
+      <p class="mb-2 text-sm">Cette offre accepte les candidatures par email (<strong><%= offer.contact.courriel %></strong>).</p>
+      <% if (!currentUser.cv_path) { %>
+        <p class="hint mb-2">Ajoutez d'abord votre CV dans votre <a href="/profile">profil</a> pour activer l'envoi automatique.</p>
+      <% } %>
+      <form method="post" action="/applications/apply" class="mb-3">
+        <input type="hidden" name="offerId" value="<%= offer.id %>">
+        <button class="btn" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Postuler automatiquement (lettre + CV)</button>
+      </form>
+    <% } else { %>
+      <p class="hint mb-3">Cette offre ne fournit pas d'email de contact : postulez via le site externe puis enregistrez votre candidature.</p>
+    <% } %>
+    <div class="flex flex-wrap items-center gap-2">
+      <% if (externalUrl) { %>
+        <a class="btn btn-secondary" href="<%= externalUrl %>" target="_blank" rel="noopener noreferrer">Voir / postuler sur le site de l'offre</a>
+      <% } %>
+      <form method="post" action="/applications/manual">
+        <input type="hidden" name="offerId" value="<%= offer.id %>">
+        <button class="btn btn-secondary" type="submit">Marquer comme postulé (suivi manuel)</button>
+      </form>
+    </div>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

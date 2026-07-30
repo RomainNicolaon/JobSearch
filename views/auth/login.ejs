@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<div class="card mx-auto mt-8 max-w-md">
+  <h1 class="mb-4 text-2xl font-bold">Connexion</h1>
+  <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
+  <form method="post" action="/login" class="space-y-4">
+    <label class="lbl">Email
+      <input class="field" type="email" name="email" value="<%= values.email ?? '' %>" required autofocus>
+    </label>
+    <label class="lbl">Mot de passe
+      <input class="field" type="password" name="password" required>
+    </label>
+    <button class="btn w-full" type="submit">Se connecter</button>
+  </form>
+  <p class="mt-4 text-sm text-slate-600">Pas encore de compte ? <a href="/register">Inscrivez-vous</a></p>
+</div>
+<%- include('../partials/footer') %>
