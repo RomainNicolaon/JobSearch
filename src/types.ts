@@ -36,6 +36,7 @@ export interface SavedSearchRow extends RowDataPacket {
   alerts_enabled: number;
   email_alerts: number;
   auto_apply: number;
+  criteria: string | null;
   last_run_at: Date | null;
   created_at: Date;
 }

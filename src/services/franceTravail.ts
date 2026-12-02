@@ -33,42 +33,29 @@ async function getToken(): Promise<string> {
   return cachedToken.value;
 }
 
-export interface SearchParams {
-  keywords?: string;
-  contractType?: string;
-  experience?: string;
-  department?: string;
-  publishedSince?: number;
-  page?: number;
-  pageSize?: number;
-}
-
 export interface SearchResult {
   offers: FtOffer[];
   total: number;
-  /** true si total est un minimum (filtre salaire : toutes les offres n'ont pas été parcourues). */
-  totalIsMinimum?: boolean;
-  /** Une page suivante existe (renseigné par searchOffersBySalary). */
-  hasMore?: boolean;
 }
 
-export async function searchOffers(params: SearchParams): Promise<SearchResult> {
+/**
+ * Recherche d'offres. apiParams : paramètres de l'API France Travail déjà validés
+ * (voir searchCriteria.ts) ; page et pageSize sont convertis en plage « range ».
+ */
+export async function searchOffers(apiParams: Record<string, string>, page = 0, pageSize = 20): Promise<SearchResult> {
   const token = await getToken();
-  const page = params.page ?? 0;
-  const pageSize = params.pageSize ?? 20;
-
-  const qs = new URLSearchParams();
-  if (params.keywords) qs.set('motsCles', params.keywords);
-  if (params.contractType) qs.set('typeContrat', params.contractType);
-  if (params.experience) qs.set('experience', params.experience);
-  if (params.department) qs.set('departement', params.department);
-  if (params.publishedSince) qs.set('publieeDepuis', String(params.publishedSince));
+  const qs = new URLSearchParams(apiParams);
   qs.set('range', `${page * pageSize}-${page * pageSize + pageSize - 1}`);
 
   const res = await fetch(`${API_BASE}/offres/search?${qs.toString()}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
   if (res.status === 204) return { offers: [], total: 0 };
+  if (res.status === 400) {
+    const detail = await res.text();
+    console.error('[ft] critères refusés :', qs.toString(), detail);
+    throw new AppError('France Travail refuse cette combinaison de critères. Simplifiez la recherche et réessayez.');
+  }
   if (!res.ok && res.status !== 206) {
     throw new Error(`API France Travail : erreur ${res.status} lors de la recherche — ${await res.text()}`);
   }
@@ -91,60 +78,27 @@ export async function getOffer(id: string): Promise<FtOffer | null> {
   return (await res.json()) as FtOffer;
 }
 
-const FT_MAX_RANGE = 150; // taille max d'une plage demandée à l'API
-const SALARY_SCAN_LIMIT = 1050; // offres parcourues au plus pour un filtre salaire (7 appels)
-
-/**
- * Recherche avec filtre salaire : l'API ne sait pas filtrer par salaire, donc on
- * parcourt les résultats par plages de 150, on filtre, puis on pagine sur les offres
- * retenues. Les pages sont ainsi complètes et le total correspond au filtre.
- */
-export async function searchOffersBySalary(
-  params: Omit<SearchParams, 'page' | 'pageSize'>,
-  salaryMinAnnual: number,
-  page: number,
-  pageSize: number,
-): Promise<SearchResult> {
-  const needed = (page + 1) * pageSize + 1; // +1 pour savoir s'il existe une page suivante
-  const matched: FtOffer[] = [];
-  let scanned = 0;
-  let apiTotal = Infinity;
-
-  while (matched.length < needed && scanned < apiTotal && scanned < SALARY_SCAN_LIMIT) {
-    const chunk = await searchOffers({ ...params, page: scanned / FT_MAX_RANGE, pageSize: FT_MAX_RANGE });
-    apiTotal = chunk.total;
-    if (chunk.offers.length === 0) break;
-    matched.push(...chunk.offers.filter((o) => matchesSalary(o, salaryMinAnnual)));
-    scanned += chunk.offers.length;
-    if (chunk.offers.length < FT_MAX_RANGE) break;
-  }
-
-  const exhausted = scanned >= apiTotal || scanned % FT_MAX_RANGE !== 0;
-  return {
-    offers: matched.slice(page * pageSize, (page + 1) * pageSize),
-    total: matched.length,
-    totalIsMinimum: !exhausted,
-    hasMore: matched.length >= needed,
-  };
+export interface RefItem {
+  code: string;
+  libelle: string;
 }
 
-/**
- * Filtre indicatif : l'API FT ne permet pas de filtrer par salaire.
- * On tente d'interpréter le libellé (« Annuel de 35 000 € », « Mensuel de 2 500 € »...).
- * Les offres sans salaire interprétable sont conservées.
- */
-export function matchesSalary(offer: FtOffer, salaryMinAnnual: number): boolean {
-  const label = offer.salaire?.libelle;
-  if (!label) return true;
-  const normalized = label.replace(/\s/g, ' ');
-  const matches = normalized.match(/\d[\d ]*(?:[.,]\d+)?/g);
-  if (!matches) return true;
-  const amounts = matches
-    .map((m) => parseFloat(m.replace(/ /g, '').replace(',', '.')))
-    .filter((n) => !Number.isNaN(n) && n > 0);
-  if (amounts.length === 0) return true;
-  let annual = Math.max(...amounts);
-  if (/mensuel/i.test(normalized)) annual *= 12;
-  else if (/horaire/i.test(normalized)) annual *= 35 * 52;
-  return annual >= salaryMinAnnual;
+const REF_TTL_MS = 24 * 60 * 60 * 1000;
+const refCache = new Map<string, { at: number; items: Promise<RefItem[]> }>();
+
+/** Référentiel France Travail (appellations, secteursActivites…), gardé 24 h en mémoire. */
+export function getReferentiel(name: 'appellations' | 'secteursActivites' | 'niveauxFormations'): Promise<RefItem[]> {
+  const cached = refCache.get(name);
+  if (cached && Date.now() - cached.at < REF_TTL_MS) return cached.items;
+  const items = (async () => {
+    const token = await getToken();
+    const res = await fetch(`${API_BASE}/referentiel/${name}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`API France Travail : référentiel ${name} indisponible (${res.status}).`);
+    return (await res.json()) as RefItem[];
+  })();
+  refCache.set(name, { at: Date.now(), items });
+  items.catch(() => refCache.delete(name)); // réessayer au prochain appel
+  return items;
 }

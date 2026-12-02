@@ -3,7 +3,18 @@ import { pool } from '../config/db';
 import { APPLICATION_STATUSES, CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import { offerUrl } from '../services/applyService';
 import { categorizeOffer } from '../services/contactService';
-import { getOffer, searchOffers, searchOffersBySalary, type SearchResult } from '../services/franceTravail';
+import { getOffer, getReferentiel, searchOffers, type RefItem, type SearchResult } from '../services/franceTravail';
+import {
+  criteriaFromQuery,
+  DISTANCES,
+  hasCriteria,
+  PUBLISHED_SINCE,
+  QUALIFICATIONS,
+  SORTS,
+  TEMPS,
+  toApiParams,
+  toQueryString,
+} from '../services/searchCriteria';
 import { AppError, ApplicationRow } from '../types';
 import { setFlash } from '../utils';
 
@@ -11,37 +22,42 @@ const router = Router();
 
 const PAGE_SIZE = 20;
 
+/** Options des listes du formulaire (référentiels France Travail, en cache). */
+export async function formOptions() {
+  const safe = (p: Promise<RefItem[]>) => p.catch(() => [] as RefItem[]);
+  const [niveaux, secteurs] = await Promise.all([safe(getReferentiel('niveauxFormations')), safe(getReferentiel('secteursActivites'))]);
+  return {
+    contractTypes: CONTRACT_TYPES,
+    experienceLevels: EXPERIENCE_LEVELS,
+    qualifications: QUALIFICATIONS,
+    temps: TEMPS,
+    publishedSince: PUBLISHED_SINCE,
+    sorts: SORTS,
+    distances: DISTANCES,
+    niveaux,
+    secteurs,
+  };
+}
+
+const MAX_RESULTS = 3000; // l'API ne pagine pas au-delà
+
 router.get('/', async (req, res) => {
-  const q = req.query as Record<string, string | undefined>;
-  const page = Math.max(0, Number(q.page ?? 0) || 0);
-  const hasSearch = Boolean(q.keywords || q.contractType || q.experience || q.department || q.salaryMin);
+  const criteria = criteriaFromQuery(req.query as Record<string, string | string[] | undefined>);
+  const page = Math.max(0, Math.min(Number(req.query.page ?? 0) || 0, MAX_RESULTS / PAGE_SIZE - 1));
 
   let results: SearchResult | null = null;
   let error: string | null = null;
   let prevUrl: string | null = null;
   let nextUrl: string | null = null;
+  const queryString = toQueryString(criteria);
 
-  if (hasSearch) {
+  if (hasCriteria(criteria)) {
     try {
-      const params = {
-        keywords: q.keywords,
-        contractType: q.contractType,
-        experience: q.experience,
-        department: q.department,
-      };
-      const salaryMin = Number(q.salaryMin) || 0;
-      results =
-        salaryMin > 0
-          ? await searchOffersBySalary(params, salaryMin, page, PAGE_SIZE)
-          : await searchOffers({ ...params, page, pageSize: PAGE_SIZE });
-      const qsBase = new URLSearchParams();
-      for (const key of ['keywords', 'contractType', 'experience', 'department', 'salaryMin']) {
-        if (q[key]) qsBase.set(key, q[key]!);
-      }
-      const makeUrl = (p: number) => `/offers?${qsBase.toString()}&page=${p}`;
+      results = await searchOffers(toApiParams(criteria), page, PAGE_SIZE);
+      const makeUrl = (p: number) => `/offers?${queryString}&page=${p}`;
       prevUrl = page > 0 ? makeUrl(page - 1) : null;
-      const hasMore = results.hasMore ?? (page + 1) * PAGE_SIZE < results.total;
-      nextUrl = hasMore ? makeUrl(page + 1) : null;
+      const shown = (page + 1) * PAGE_SIZE;
+      nextUrl = shown < results.total && shown < MAX_RESULTS ? makeUrl(page + 1) : null;
     } catch (err) {
       if (err instanceof AppError) {
         error = err.message;
@@ -52,15 +68,21 @@ router.get('/', async (req, res) => {
     }
   }
 
+  const advancedKeys: (keyof typeof criteria)[] = [
+    'contractTypes', 'alternance', 'experience', 'qualification', 'tempsPlein',
+    'publishedSince', 'salaryMin', 'niveauFormation', 'secteur', 'sort',
+  ];
   res.render('offers/search', {
     title: 'Offres',
-    q,
+    c: criteria,
+    queryString,
+    showAdvanced: advancedKeys.some((k) => criteria[k] !== undefined),
     results,
+    page,
     error,
     prevUrl,
     nextUrl,
-    contractTypes: CONTRACT_TYPES,
-    experienceLevels: EXPERIENCE_LEVELS,
+    ...(await formOptions()),
   });
 });
 

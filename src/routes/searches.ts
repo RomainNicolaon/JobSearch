@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import type { ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
-import { CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import { seedSearch } from '../services/alertService';
+import { getReferentiel, type RefItem } from '../services/franceTravail';
+import { criteriaFromQuery, criteriaOf, describeCriteria, hasCriteria, toQueryString } from '../services/searchCriteria';
 import type { SavedSearchRow } from '../types';
 import { setFlash } from '../utils';
 
@@ -13,38 +14,37 @@ router.get('/', async (req, res) => {
     'SELECT * FROM saved_searches WHERE user_id = ? ORDER BY created_at DESC',
     [req.session.userId],
   );
+  const toMap = (items: RefItem[]) => Object.fromEntries(items.map((i) => [i.code, i.libelle]));
+  const [niveaux, secteurs] = await Promise.all([
+    getReferentiel('niveauxFormations').catch(() => []),
+    getReferentiel('secteursActivites').catch(() => []),
+  ]);
+  const labels = { niveaux: toMap(niveaux), secteurs: toMap(secteurs) };
   const searches = rows.map((s) => {
-    const qs = new URLSearchParams();
-    if (s.keywords) qs.set('keywords', s.keywords);
-    if (s.contract_type) qs.set('contractType', s.contract_type);
-    if (s.experience) qs.set('experience', s.experience);
-    if (s.location) qs.set('department', s.location);
-    if (s.salary_min) qs.set('salaryMin', String(s.salary_min));
-    return { ...s, queryString: qs.toString() };
+    const c = criteriaOf(s);
+    return { ...s, queryString: toQueryString(c), summary: describeCriteria(c, labels) };
   });
-  res.render('searches/index', {
-    title: 'Mes recherches',
-    searches,
-    contractTypes: CONTRACT_TYPES,
-    experienceLevels: EXPERIENCE_LEVELS,
-  });
+  res.render('searches/index', { title: 'Mes recherches', searches });
 });
 
+/** Sauvegarde la recherche courante : le formulaire envoie sa query string. */
 router.post('/', async (req, res) => {
-  const b = req.body as Record<string, string | undefined>;
-  const label = String(b.label || b.keywords || 'Ma recherche').trim().slice(0, 100) || 'Ma recherche';
+  const params = new URLSearchParams(String(req.body.query || ''));
+  const q: Record<string, string | string[]> = {};
+  for (const key of new Set(params.keys())) {
+    const all = params.getAll(key);
+    q[key] = all.length > 1 ? all : all[0];
+  }
+  const criteria = criteriaFromQuery(q);
+  if (!hasCriteria(criteria)) {
+    setFlash(req, 'error', 'Renseignez au moins un critère avant de sauvegarder la recherche.');
+    return res.redirect('/offers');
+  }
+  const fallbackLabel = [criteria.keywords, criteria.lieuLabel].filter(Boolean).join(' — ') || 'Ma recherche';
+  const label = String(req.body.label || fallbackLabel).trim().slice(0, 100) || 'Ma recherche';
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO saved_searches (user_id, label, keywords, contract_type, experience, salary_min, location)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      req.session.userId,
-      label,
-      b.keywords?.trim() || null,
-      b.contract_type || null,
-      b.experience || null,
-      Number(b.salary_min) || null,
-      b.location?.trim() || null,
-    ],
+    'INSERT INTO saved_searches (user_id, label, keywords, criteria) VALUES (?, ?, ?, ?)',
+    [req.session.userId, label, criteria.keywords ?? null, JSON.stringify(criteria)],
   );
   // Les offres déjà publiées ne déclenchent pas d'alerte : seules les nouvelles comptent.
   // En cas d'échec, la prochaine exécution des alertes s'en charge (last_run_at reste NULL).

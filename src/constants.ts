@@ -3,6 +3,8 @@ export const CONTRACT_TYPES: Record<string, string> = {
   CDD: 'CDD',
   MIS: 'Intérim',
   SAI: 'Saisonnier',
+  LIB: 'Profession libérale',
+  FRA: 'Franchise',
 };
 
 export const EXPERIENCE_LEVELS: Record<string, string> = {

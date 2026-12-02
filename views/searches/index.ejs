@@ -6,17 +6,7 @@
 <% searches.forEach((s) => { %>
   <div class="card">
     <h3 class="font-semibold"><%= s.label %></h3>
-    <p class="meta">
-      <%
-        const parts = [];
-        if (s.keywords) parts.push('« ' + s.keywords + ' »');
-        if (s.contract_type) parts.push(contractTypes[s.contract_type] ?? s.contract_type);
-        if (s.experience) parts.push(experienceLevels[s.experience] ?? s.experience);
-        if (s.location) parts.push('dépt ' + s.location);
-        if (s.salary_min) parts.push('≥ ' + s.salary_min + ' €/an');
-      %>
-      <%= parts.join(' · ') || 'Tous critères' %>
-    </p>
+    <p class="meta"><%= s.summary %></p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <a class="btn btn-sm" href="/offers?<%= s.queryString %>">Lancer la recherche</a>
       <form method="post" action="/searches/<%= s.id %>/toggle-alerts" class="inline">

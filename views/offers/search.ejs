@@ -1,56 +1,121 @@
 <%- include('../partials/header') %>
+<script defer src="/js/autocomplete.js"></script>
 <h1 class="mb-5 text-2xl font-bold text-white">Rechercher des offres</h1>
-<form method="get" action="/offers" class="card">
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-    <label class="lbl mb-0">Mots-clés
-      <input class="field" type="text" name="keywords" value="<%= q.keywords ?? '' %>" placeholder="développeur web, comptable…">
+<form method="get" action="/offers" class="card relative z-20">
+  <div class="grid gap-3 md:grid-cols-[2fr_2fr_1fr]">
+    <label class="lbl mb-0">Métier ou mots-clés
+      <input class="field" id="keywords" type="text" name="keywords" value="<%= c.keywords ?? '' %>"
+        placeholder="Développeur web, comptable…" data-autocomplete="/api/suggest/metiers" data-fields="appellation" maxlength="120">
+      <input type="hidden" name="appellation" value="<%= c.appellation ?? '' %>">
     </label>
-    <label class="lbl mb-0">Type de contrat
-      <select class="field" name="contractType">
-        <option value="">Tous</option>
-        <% Object.entries(contractTypes).forEach(([code, lbl]) => { %>
-          <option value="<%= code %>" <%= q.contractType === code ? 'selected' : '' %>><%= lbl %></option>
+    <label class="lbl mb-0">Lieu
+      <input class="field" id="lieu" type="text" name="lieuLabel" value="<%= c.lieuLabel ?? '' %>"
+        placeholder="Ville, code postal, département, région" data-autocomplete="/api/suggest/lieux" data-fields="lieuType,lieuCode">
+      <input type="hidden" name="lieuType" value="<%= c.lieuType ?? '' %>">
+      <input type="hidden" name="lieuCode" value="<%= c.lieuCode ?? '' %>">
+    </label>
+    <label class="lbl mb-0">Rayon
+      <select class="field" id="distance" name="distance">
+        <% distances.forEach((d) => { %>
+          <option value="<%= d %>" <%= (c.distance ?? 10) === d ? 'selected' : '' %>><%= d === 0 ? 'Commune seule' : d + ' km' %></option>
         <% }) %>
       </select>
-    </label>
-    <label class="lbl mb-0">Expérience
-      <select class="field" name="experience">
-        <option value="">Toutes</option>
-        <% Object.entries(experienceLevels).forEach(([code, lbl]) => { %>
-          <option value="<%= code %>" <%= q.experience === code ? 'selected' : '' %>><%= lbl %></option>
-        <% }) %>
-      </select>
-    </label>
-    <label class="lbl mb-0">Département
-      <input class="field" type="text" name="department" value="<%= q.department ?? '' %>" placeholder="75" maxlength="3">
-    </label>
-    <label class="lbl mb-0">Salaire annuel min (€)
-      <input class="field" type="number" name="salaryMin" value="<%= q.salaryMin ?? '' %>" min="0" step="1000">
     </label>
   </div>
-  <button class="btn mt-4" type="submit">Rechercher</button>
+
+  <details class="mt-4" <%= showAdvanced ? 'open' : '' %>>
+    <summary class="cursor-pointer text-sm font-medium text-brand-300">Plus de critères</summary>
+    <div class="mt-4 space-y-4">
+      <div>
+        <p class="mb-2 text-sm font-medium text-slate-300">Type de contrat</p>
+        <div class="flex flex-wrap gap-2">
+          <% Object.entries(contractTypes).forEach(([code, lbl]) => { %>
+            <label class="chip"><input type="checkbox" name="contractType" value="<%= code %>" <%= c.contractTypes?.includes(code) ? 'checked' : '' %>><%= lbl %></label>
+          <% }) %>
+          <label class="chip"><input type="checkbox" name="alternance" value="1" <%= c.alternance ? 'checked' : '' %>>Alternance</label>
+        </div>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label class="lbl mb-0">Expérience
+          <select class="field" name="experience">
+            <option value="">Toutes</option>
+            <% Object.entries(experienceLevels).forEach(([code, lbl]) => { %>
+              <option value="<%= code %>" <%= c.experience === code ? 'selected' : '' %>><%= lbl %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="lbl mb-0">Statut
+          <select class="field" name="qualification">
+            <option value="">Tous</option>
+            <% Object.entries(qualifications).forEach(([code, lbl]) => { %>
+              <option value="<%= code %>" <%= c.qualification === code ? 'selected' : '' %>><%= lbl %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="lbl mb-0">Temps de travail
+          <select class="field" name="tempsPlein">
+            <option value="">Indifférent</option>
+            <% Object.entries(temps).forEach(([code, lbl]) => { %>
+              <option value="<%= code %>" <%= c.tempsPlein === code ? 'selected' : '' %>><%= lbl %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="lbl mb-0">Salaire annuel brut min (€)
+          <input class="field" type="number" name="salaryMin" value="<%= c.salaryMin ?? '' %>" min="0" step="1000" placeholder="35000">
+        </label>
+        <label class="lbl mb-0">Publiée
+          <select class="field" name="publishedSince">
+            <option value="">Peu importe</option>
+            <% Object.entries(publishedSince).forEach(([code, lbl]) => { %>
+              <option value="<%= code %>" <%= String(c.publishedSince ?? '') === code ? 'selected' : '' %>><%= lbl %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="lbl mb-0">Niveau de formation
+          <select class="field" name="niveauFormation">
+            <option value="">Tous</option>
+            <% niveaux.forEach((n) => { %>
+              <option value="<%= n.code %>" <%= c.niveauFormation === n.code ? 'selected' : '' %>><%= n.libelle %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="lbl mb-0 sm:col-span-2">Secteur d'activité
+          <select class="field" name="secteur">
+            <option value="">Tous</option>
+            <% secteurs.forEach((s) => { %>
+              <option value="<%= s.code %>" <%= c.secteur === s.code ? 'selected' : '' %>><%= s.libelle %></option>
+            <% }) %>
+          </select>
+        </label>
+      </div>
+    </div>
+  </details>
+
+  <div class="mt-4 flex flex-wrap items-center gap-3">
+    <button class="btn" type="submit">Rechercher</button>
+    <label class="flex items-center gap-2 text-sm text-slate-400">Trier par
+      <select class="field mt-0 w-auto" name="sort">
+        <% Object.entries(sorts).forEach(([code, lbl]) => { %>
+          <option value="<%= code %>" <%= (c.sort ?? '0') === code ? 'selected' : '' %>><%= lbl %></option>
+        <% }) %>
+      </select>
+    </label>
+    <a class="text-sm text-slate-400" href="/offers">Réinitialiser</a>
+  </div>
 </form>
 
 <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
 
 <% if (results) { %>
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="text-lg font-semibold"><%= results.totalIsMinimum ? 'Au moins ' : '' %><%= results.total %> offre(s) trouvée(s)</h2>
+    <h2 class="text-lg font-semibold"><%= results.total.toLocaleString('fr-FR') %> offre(s) trouvée(s)<% if (page > 0) { %> <span class="text-sm font-normal text-slate-400">— page <%= page + 1 %></span><% } %></h2>
     <form method="post" action="/searches" class="flex flex-wrap items-center gap-2">
       <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-<input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-      <input type="hidden" name="keywords" value="<%= q.keywords ?? '' %>">
-      <input type="hidden" name="contract_type" value="<%= q.contractType ?? '' %>">
-      <input type="hidden" name="experience" value="<%= q.experience ?? '' %>">
-      <input type="hidden" name="location" value="<%= q.department ?? '' %>">
-      <input type="hidden" name="salary_min" value="<%= q.salaryMin ?? '' %>">
-      <input class="field mt-0 w-52" type="text" name="label" placeholder="Nom de la recherche" value="<%= q.keywords ?? '' %>">
+      <input type="hidden" name="query" value="<%= queryString %>">
+      <input class="field mt-0 w-52" type="text" name="label" placeholder="Nom de la recherche" value="<%= [c.keywords, c.lieuLabel].filter(Boolean).join(' — ') %>" maxlength="100">
       <button class="btn btn-secondary" type="submit">Sauvegarder + alertes</button>
     </form>
   </div>
-  <% if (q.salaryMin) { %>
-    <p class="hint mb-3">Filtre salaire indicatif : les offres sans salaire précisé sont conservées.</p>
-  <% } %>
   <% if (results.offers.length === 0) { %>
     <p class="text-slate-400">Aucune offre sur cette page.</p>
   <% } %>

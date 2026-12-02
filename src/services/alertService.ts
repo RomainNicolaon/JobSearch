@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import type { FtOffer, SavedSearchRow, UserRow } from '../types';
 import { queueOffer } from './applyService';
 import { searchOffers } from './franceTravail';
+import { criteriaOf, toApiParams } from './searchCriteria';
 import { renderEmail, sendMail } from './mailer';
 
 interface SearchWithUser extends SavedSearchRow {
@@ -18,15 +19,12 @@ interface AlertItem {
   searchLabel: string;
 }
 
+/** Offres publiées depuis 3 jours pour une recherche, les plus récentes d'abord. */
 async function fetchOffersFor(s: SavedSearchRow): Promise<FtOffer[]> {
-  const { offers } = await searchOffers({
-    keywords: s.keywords ?? undefined,
-    contractType: s.contract_type ?? undefined,
-    experience: s.experience ?? undefined,
-    department: s.location ?? undefined,
-    publishedSince: 3,
-    pageSize: 50,
-  });
+  const params = toApiParams(criteriaOf(s));
+  params.publieeDepuis = '3';
+  params.sort = '1';
+  const { offers } = await searchOffers(params, 0, 50);
   return offers;
 }
 
