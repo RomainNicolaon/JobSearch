@@ -23,6 +23,7 @@
       <% if (currentUser) { %>
         <a class="navlink" href="/offers">Offres</a>
         <a class="navlink" href="/searches">Mes recherches</a>
+        <a class="navlink" href="/queue">À valider<% if (pendingCount > 0) { %> <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-linear-to-r from-brand-500 to-accent-400 px-1.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-brand-500/30"><%= pendingCount %></span><% } %></a>
         <a class="navlink" href="/applications">Candidatures</a>
         <a class="navlink" href="/notifications">Notifications<% if (unreadCount > 0) { %> <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-linear-to-r from-rose-500 to-red-600 px-1.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-rose-500/30"><%= unreadCount %></span><% } %></a>
         <a class="navlink" href="/profile">Profil</a>

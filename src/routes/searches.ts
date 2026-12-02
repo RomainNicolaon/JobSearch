@@ -72,6 +72,14 @@ router.post('/:id/toggle-email', async (req, res) => {
   res.redirect('/searches');
 });
 
+router.post('/:id/toggle-auto-apply', async (req, res) => {
+  await pool.query('UPDATE saved_searches SET auto_apply = 1 - auto_apply WHERE id = ? AND user_id = ?', [
+    req.params.id,
+    req.session.userId,
+  ]);
+  res.redirect('/searches');
+});
+
 router.post('/:id/delete', async (req, res) => {
   await pool.query('DELETE FROM saved_searches WHERE id = ? AND user_id = ?', [req.params.id, req.session.userId]);
   setFlash(req, 'success', 'Recherche supprimée.');

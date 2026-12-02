@@ -35,6 +35,7 @@ export interface SavedSearchRow extends RowDataPacket {
   location: string | null;
   alerts_enabled: number;
   email_alerts: number;
+  auto_apply: number;
   last_run_at: Date | null;
   created_at: Date;
 }
@@ -49,6 +50,9 @@ export interface ApplicationRow extends RowDataPacket {
   company: string | null;
   offer_url: string | null;
   contact_email: string | null;
+  contact_name: string | null;
+  contact_position: string | null;
+  contact_source: string | null;
   method: 'email_auto' | 'manual';
   status: ApplicationStatus;
   notes: string | null;
@@ -68,10 +72,34 @@ export interface NotificationRow extends RowDataPacket {
   created_at: Date;
 }
 
+export type PendingStatus = 'pending' | 'sent' | 'dismissed' | 'failed';
+
+export interface PendingApplicationRow extends RowDataPacket {
+  id: number;
+  user_id: number;
+  search_id: number | null;
+  offer_id: string;
+  offer_title: string;
+  company: string | null;
+  offer_url: string | null;
+  contact_email: string;
+  contact_name: string | null;
+  contact_position: string | null;
+  contact_source: 'offre' | 'hunter';
+  contact_confidence: number | null;
+  subject: string;
+  body: string;
+  status: PendingStatus;
+  error: string | null;
+  created_at: Date;
+  processed_at: Date | null;
+}
+
 /** Offre renvoyée par l'API France Travail (champs utilisés). */
 export interface FtOffer {
   id: string;
   intitule: string;
+  romeCode?: string;
   description?: string;
   dateCreation?: string;
   entreprise?: { nom?: string };

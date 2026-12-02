@@ -1,10 +1,13 @@
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
+import { env } from '../config/env';
 import { DEFAULT_COVER_LETTER } from '../constants';
-import { AppError, ApplicationRow, FtOffer, UserRow } from '../types';
+import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
+import { findContactForOffer, type FoundContact } from './contactService';
 import { senderAddress, sendMail } from './mailer';
 
-/** Remplace les variables {{poste}}, {{entreprise}}, {{nom}} dans le modèle. */
+/** Remplace les variables {{poste}}, {{entreprise}}, {{nom}}, {{contact}}, {{salutation}} du modèle. */
 export function renderCoverLetter(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, key: string) => vars[key] ?? '');
 }
@@ -14,46 +17,211 @@ export function offerUrl(offer: FtOffer): string | null {
   return offer.origineOffre?.urlOrigine ?? offer.contact?.urlPostulation ?? null;
 }
 
-/** Candidature automatique : email avec lettre générée + CV en pièce jointe. */
-export async function applyByEmail(user: UserRow, offer: FtOffer): Promise<void> {
-  const to = offer.contact?.courriel;
-  if (!to) {
-    throw new AppError("Cette offre ne fournit pas d'email de contact : postulez via le site de l'offre.");
-  }
-  const cvPath = cvFilePath(user);
-  if (!cvPath) {
-    throw new AppError('Ajoutez votre CV à votre profil avant de postuler automatiquement.');
-  }
-
-  const [existing] = await pool.query<ApplicationRow[]>(
-    'SELECT id FROM applications WHERE user_id = ? AND offer_id = ?',
-    [user.id, offer.id],
-  );
-  if (existing.length > 0) {
-    throw new AppError('Vous avez déjà postulé à cette offre.');
-  }
-
-  const letter = renderCoverLetter(user.cover_letter_template || DEFAULT_COVER_LETTER, {
+/** Objet et corps de l'email de candidature, prêts à être relus. */
+export function buildDraft(user: UserRow, offer: FtOffer, contact: FoundContact | null): { subject: string; body: string } {
+  const contactName = contact?.name ?? '';
+  const body = renderCoverLetter(user.cover_letter_template || DEFAULT_COVER_LETTER, {
     poste: offer.intitule,
     entreprise: offer.entreprise?.nom ?? 'votre entreprise',
     nom: user.name,
+    contact: contactName,
+    salutation: contactName ? `Bonjour ${contactName},` : 'Madame, Monsieur,',
   });
+  return { subject: `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`, body };
+}
+
+/** Candidatures envoyées par email aujourd'hui par cet utilisateur. */
+export async function sentToday(userId: number): Promise<number> {
+  const [[row]] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS c FROM applications WHERE user_id = ? AND method = 'email_auto' AND applied_at >= CURDATE()",
+    [userId],
+  );
+  return row.c as number;
+}
+
+export interface ApplicationDraft {
+  offerId: string;
+  offerTitle: string;
+  company: string | null;
+  offerUrl: string | null;
+  to: string;
+  contactName: string | null;
+  contactPosition: string | null;
+  contactSource: 'offre' | 'hunter';
+  subject: string;
+  body: string;
+}
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * Envoie la candidature (lettre + CV en pièce jointe) et l'ajoute au suivi.
+ * Vérifie le CV, le doublon et le plafond quotidien d'envois.
+ */
+export async function sendApplication(user: UserRow, draft: ApplicationDraft): Promise<void> {
+  if (!EMAIL_RE.test(draft.to)) throw new AppError(`Adresse du destinataire invalide : ${draft.to}`);
+  const cvPath = cvFilePath(user);
+  if (!cvPath) throw new AppError('Ajoutez votre CV à votre profil avant de postuler automatiquement.');
+
+  const [existing] = await pool.query<ApplicationRow[]>(
+    'SELECT id FROM applications WHERE user_id = ? AND offer_id = ?',
+    [user.id, draft.offerId],
+  );
+  if (existing.length > 0) throw new AppError('Vous avez déjà postulé à cette offre.');
+
+  if ((await sentToday(user.id)) >= env.autoApply.dailyLimit) {
+    throw new AppError(
+      `Limite de ${env.autoApply.dailyLimit} candidatures par email atteinte pour aujourd'hui. Réessayez demain.`,
+    );
+  }
 
   // Le SMTP (Gmail…) impose sa propre adresse d'expéditeur : on affiche le nom du
   // candidat, les réponses vont chez lui (replyTo) et il reçoit une copie (bcc).
   await sendMail({
-    to,
+    to: draft.to,
     from: { name: `${user.name} (via JobSearch)`, address: senderAddress() },
     replyTo: user.email,
     bcc: user.email,
-    subject: `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`,
-    text: letter,
+    subject: draft.subject,
+    text: draft.body,
     attachments: [{ filename: user.cv_filename ?? 'cv.pdf', path: cvPath }],
   });
 
   await pool.query(
-    `INSERT INTO applications (user_id, offer_id, offer_title, company, offer_url, contact_email, method, status)
-     VALUES (?, ?, ?, ?, ?, ?, 'email_auto', 'envoyee')`,
-    [user.id, offer.id, offer.intitule, offer.entreprise?.nom ?? null, offerUrl(offer), to],
+    `INSERT INTO applications
+       (user_id, offer_id, offer_title, company, offer_url, contact_email, contact_name, contact_position, contact_source, method, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'email_auto', 'envoyee')`,
+    [
+      user.id,
+      draft.offerId,
+      draft.offerTitle,
+      draft.company,
+      draft.offerUrl,
+      draft.to,
+      draft.contactName,
+      draft.contactPosition,
+      draft.contactSource,
+    ],
   );
+}
+
+/** Candidature directe à l'email fourni par l'offre (bouton de la page offre). */
+export async function applyByEmail(user: UserRow, offer: FtOffer): Promise<void> {
+  const to = offer.contact?.courriel;
+  if (!to) {
+    throw new AppError("Cette offre ne fournit pas d'email de contact : préparez une candidature avec un contact trouvé.");
+  }
+  const contact: FoundContact = { email: to, name: offer.contact?.nom ?? null, position: null, confidence: null, source: 'offre' };
+  const { subject, body } = buildDraft(user, offer, contact);
+  await sendApplication(user, {
+    offerId: offer.id,
+    offerTitle: offer.intitule,
+    company: offer.entreprise?.nom ?? null,
+    offerUrl: offerUrl(offer),
+    to,
+    contactName: contact.name,
+    contactPosition: null,
+    contactSource: 'offre',
+    subject,
+    body,
+  });
+}
+
+export type QueueResult =
+  | { status: 'queued'; usedApi: boolean }
+  | { status: 'skipped'; reason: 'already' | 'no_contact' | 'no_cv'; usedApi: boolean };
+
+/**
+ * Prépare une candidature dans la file « À valider » : trouve le contact,
+ * remplit la lettre, sans rien envoyer. allowApi=false : pas d'appel Hunter.
+ */
+export async function queueOffer(
+  user: UserRow,
+  offer: FtOffer,
+  searchId: number | null,
+  allowApi = true,
+): Promise<QueueResult> {
+  if (!cvFilePath(user)) return { status: 'skipped', reason: 'no_cv', usedApi: false };
+
+  const [dupes] = await pool.query<RowDataPacket[]>(
+    `SELECT 1 FROM applications WHERE user_id = ? AND offer_id = ?
+     UNION SELECT 1 FROM pending_applications WHERE user_id = ? AND offer_id = ?`,
+    [user.id, offer.id, user.id, offer.id],
+  );
+  if (dupes.length > 0) return { status: 'skipped', reason: 'already', usedApi: false };
+
+  const { contact, usedApi } = await findContactForOffer(offer, allowApi);
+  if (!contact) return { status: 'skipped', reason: 'no_contact', usedApi };
+
+  const { subject, body } = buildDraft(user, offer, contact);
+  const [result] = await pool.query<ResultSetHeader>(
+    `INSERT IGNORE INTO pending_applications
+       (user_id, search_id, offer_id, offer_title, company, offer_url, contact_email, contact_name,
+        contact_position, contact_source, contact_confidence, subject, body)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      user.id,
+      searchId,
+      offer.id,
+      offer.intitule,
+      offer.entreprise?.nom ?? null,
+      offerUrl(offer),
+      contact.email,
+      contact.name,
+      contact.position,
+      contact.source,
+      contact.confidence,
+      subject,
+      body,
+    ],
+  );
+  return result.affectedRows > 0 ? { status: 'queued', usedApi } : { status: 'skipped', reason: 'already', usedApi };
+}
+
+/** Envoie une candidature de la file, éventuellement avec destinataire / texte modifiés. */
+export async function sendPending(
+  user: UserRow,
+  id: number,
+  edits: { to?: string; subject?: string; body?: string } = {},
+): Promise<PendingApplicationRow> {
+  const [rows] = await pool.query<PendingApplicationRow[]>(
+    "SELECT * FROM pending_applications WHERE id = ? AND user_id = ? AND status IN ('pending', 'failed')",
+    [id, user.id],
+  );
+  const item = rows[0];
+  if (!item) throw new AppError('Candidature introuvable ou déjà traitée.');
+
+  const to = edits.to?.trim() || item.contact_email;
+  const subject = edits.subject?.trim() || item.subject;
+  const body = edits.body?.trim() || item.body;
+  try {
+    await sendApplication(user, {
+      offerId: item.offer_id,
+      offerTitle: item.offer_title,
+      company: item.company,
+      offerUrl: item.offer_url,
+      to,
+      contactName: to === item.contact_email ? item.contact_name : null,
+      contactPosition: to === item.contact_email ? item.contact_position : null,
+      contactSource: item.contact_source,
+      subject,
+      body,
+    });
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : "L'email n'a pas pu être envoyé.";
+    // Doublon ou limite du jour : la candidature reste en attente, sans être marquée en échec.
+    const transient = err instanceof AppError && /Limite de|déjà postulé/.test(message);
+    if (!transient) {
+      await pool.query(
+        "UPDATE pending_applications SET status = 'failed', error = ?, contact_email = ?, subject = ?, body = ? WHERE id = ?",
+        [message.slice(0, 500), to, subject, body, item.id],
+      );
+    }
+    throw err instanceof AppError ? err : new AppError(message);
+  }
+  await pool.query(
+    "UPDATE pending_applications SET status = 'sent', error = NULL, contact_email = ?, subject = ?, body = ?, processed_at = NOW() WHERE id = ?",
+    [to, subject, body, item.id],
+  );
+  return item;
 }

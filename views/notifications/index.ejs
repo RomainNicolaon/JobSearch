@@ -17,7 +17,7 @@
     <% if (n.body) { %><p class="meta"><%= n.body %></p><% } %>
     <p class="meta"><%= new Date(n.created_at).toLocaleString('fr-FR') %></p>
     <div class="mt-2 flex flex-wrap items-center gap-2">
-      <% if (n.url) { %><a class="btn btn-sm" href="<%= n.url %>">Voir l'offre</a><% } %>
+      <% if (n.url) { %><a class="btn btn-sm" href="<%= n.url %>"><%= n.type === 'auto_apply' ? 'Valider mes candidatures' : "Voir l'offre" %></a><% } %>
       <% if (!n.is_read) { %>
         <form method="post" action="/notifications/<%= n.id %>/read" class="inline">
           <input type="hidden" name="_csrf" value="<%= csrfToken() %>">

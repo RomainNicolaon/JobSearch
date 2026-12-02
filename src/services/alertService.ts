@@ -1,7 +1,8 @@
 import type { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
-import type { FtOffer, SavedSearchRow } from '../types';
+import { AppError, type FtOffer, type SavedSearchRow, type UserRow } from '../types';
+import { queueOffer } from './applyService';
 import { searchOffers } from './franceTravail';
 import { renderEmail, sendMail } from './mailer';
 
@@ -80,6 +81,17 @@ async function runAlertsLocked(): Promise<void> {
   );
 
   const emailQueue = new Map<number, { email: string; name: string; items: AlertItem[] }>();
+  const queuedByUser = new Map<number, number>();
+  const users = new Map<number, UserRow | null>();
+  let lookupsLeft = env.hunter.maxLookupsPerRun;
+
+  async function getUser(id: number): Promise<UserRow | null> {
+    if (!users.has(id)) {
+      const [rows] = await pool.query<UserRow[]>('SELECT * FROM users WHERE id = ?', [id]);
+      users.set(id, rows[0] ?? null);
+    }
+    return users.get(id)!;
+  }
 
   for (const s of searches) {
     // Jamais exécutée (ex. l'appel API a échoué à la création) : on enregistre sans notifier.
@@ -138,9 +150,42 @@ async function runAlertsLocked(): Promise<void> {
     if (fresh.length > 0) {
       console.log(`[alerts] recherche « ${s.label} » : ${fresh.length} nouvelle(s) offre(s)`);
     }
+
+    // Candidatures préparées (à valider) pour les nouvelles offres de cette recherche.
+    if (s.auto_apply && fresh.length > 0) {
+      const user = await getUser(s.user_id);
+      if (user) {
+        for (const o of fresh) {
+          try {
+            const r = await queueOffer(user, o, s.id, lookupsLeft > 0);
+            if (r.usedApi) lookupsLeft -= 1;
+            if (r.status === 'queued') queuedByUser.set(s.user_id, (queuedByUser.get(s.user_id) ?? 0) + 1);
+            if (r.status === 'skipped' && r.reason === 'no_cv') break;
+          } catch (err) {
+            // Quota ou clé Hunter : inutile d'insister pendant cette exécution.
+            if (err instanceof AppError) {
+              console.error(`[alerts] préparation de candidature : ${err.message}`);
+              lookupsLeft = 0;
+            } else {
+              console.error(`[alerts] préparation de candidature pour l'offre ${o.id} en échec :`, err);
+            }
+          }
+        }
+      }
+    }
   }
 
-  for (const { email, name, items } of emailQueue.values()) {
+  for (const [userId, count] of queuedByUser) {
+    await pool.query(
+      `INSERT INTO notifications (user_id, type, title, body, url) VALUES (?, 'auto_apply', ?, ?, '/queue')`,
+      [userId, `${count} candidature(s) prête(s) à valider`, 'Lettre remplie et contact trouvé : relisez puis envoyez en un clic.'],
+    );
+    console.log(`[alerts] utilisateur #${userId} : ${count} candidature(s) préparée(s)`);
+  }
+
+  for (const [userId, { email, name, items }] of emailQueue) {
+    const queued = queuedByUser.get(userId) ?? 0;
+    const queuedText = queued > 0 ? `${queued} candidature(s) prête(s) à valider : ${env.baseUrl}/queue\n\n` : '';
     const lines = items
       .map(
         (i) =>
@@ -151,7 +196,7 @@ async function runAlertsLocked(): Promise<void> {
       await sendMail({
         to: email,
         subject: `JobSearch : ${items.length} nouvelle(s) offre(s) pour vous`,
-        text: `Bonjour ${name},\n\nDe nouvelles offres correspondent à vos recherches sauvegardées :\n\n${lines}\n\n— JobSearch`,
+        text: `Bonjour ${name},\n\n${queuedText}De nouvelles offres correspondent à vos recherches sauvegardées :\n\n${lines}\n\n— JobSearch`,
         html: renderEmail({
           heading: `${items.length} nouvelle(s) offre(s) pour vous`,
           intro: `Bonjour ${name}, de nouvelles offres correspondent à vos recherches sauvegardées :`,
@@ -160,7 +205,10 @@ async function runAlertsLocked(): Promise<void> {
             subtitle: `${i.company ? i.company + ' · ' : ''}recherche « ${i.searchLabel} »`,
             url: `${env.baseUrl}/offers/${i.offerId}`,
           })),
-          button: { label: 'Voir toutes les offres', url: `${env.baseUrl}/offers` },
+          button:
+            queued > 0
+              ? { label: `Valider mes ${queued} candidature(s) prête(s)`, url: `${env.baseUrl}/queue` }
+              : { label: 'Voir toutes les offres', url: `${env.baseUrl}/offers` },
         }),
       });
     } catch (err) {

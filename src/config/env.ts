@@ -36,6 +36,18 @@ export const env = {
     clientSecret: str('FT_CLIENT_SECRET'),
   },
 
+  hunter: {
+    /** Clé API Hunter.io : recherche d'un contact RH/tech quand l'offre n'a pas d'email. */
+    apiKey: str('HUNTER_API_KEY').trim(),
+    /** Appels Hunter au plus par exécution des alertes (protège le quota mensuel). */
+    maxLookupsPerRun: Number(str('HUNTER_MAX_LOOKUPS_PER_RUN', '15')),
+  },
+
+  autoApply: {
+    /** Candidatures envoyées par email au plus par jour et par utilisateur. */
+    dailyLimit: Number(str('AUTO_APPLY_DAILY_LIMIT', '10')),
+  },
+
   smtp: {
     host: str('SMTP_HOST', 'smtp.gmail.com'),
     port: Number(str('SMTP_PORT', '465')),

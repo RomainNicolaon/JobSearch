@@ -27,6 +27,10 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <button class="btn btn-sm btn-secondary" type="submit">Email : <%= s.email_alerts ? 'activé' : 'désactivé' %></button>
       </form>
+      <form method="post" action="/searches/<%= s.id %>/toggle-auto-apply" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="btn btn-sm btn-secondary" type="submit" title="Prépare une candidature (lettre + contact) pour chaque nouvelle offre, à valider avant envoi">Candidatures auto : <%= s.auto_apply ? 'activées' : 'désactivées' %></button>
+      </form>
       <form method="post" action="/searches/<%= s.id %>/delete" class="inline" onsubmit="return confirm('Supprimer cette recherche ?')">
         <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>

@@ -19,7 +19,7 @@ export const APPLICATION_STATUSES: Record<string, string> = {
   acceptee: 'Acceptée',
 };
 
-export const DEFAULT_COVER_LETTER = `Madame, Monsieur,
+export const DEFAULT_COVER_LETTER = `{{salutation}}
 
 Je me permets de vous adresser ma candidature au poste de {{poste}} au sein de {{entreprise}}.
 

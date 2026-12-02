@@ -1,0 +1,68 @@
+<%- include('../partials/header') %>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-bold text-white">Candidatures à valider</h1>
+    <p class="meta">Envoyées aujourd'hui : <%= sentToday %> / <%= dailyLimit %></p>
+  </div>
+  <% if (items.some((i) => i.status === 'pending')) { %>
+    <form method="post" action="/queue/send-all" onsubmit="return confirm('Envoyer toutes les candidatures en attente (dans la limite du jour) ?')">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <button class="btn" type="submit">Tout envoyer</button>
+    </form>
+  <% } %>
+</div>
+
+<% if (!currentUser.cv_path) { %>
+  <div class="alert-error">Ajoutez votre CV dans votre <a href="/profile">profil</a> : il est joint à chaque candidature.</div>
+<% } %>
+
+<% if (items.length === 0) { %>
+  <p class="text-slate-400">
+    Rien à valider. Activez « Candidatures auto » sur une <a href="/searches">recherche sauvegardée</a> :
+    pour chaque nouvelle offre, la lettre est remplie et un contact est trouvé<% if (hunterEnabled) { %> (email de l'offre, sinon RH ou tech de l'entreprise)<% } %>.
+  </p>
+<% } %>
+
+<% items.forEach((i) => { %>
+  <div class="card<%= i.status === 'failed' ? ' border-l-4 border-l-rose-500' : '' %>">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="font-semibold"><a href="/offers/<%= i.offer_id %>"><%= i.offer_title %></a></h3>
+      <% if (i.status === 'failed') { %><span class="badge-status status-refusee">Échec</span><% } %>
+    </div>
+    <p class="meta">
+      <%= i.company ?? 'Entreprise non précisée' %>
+      · contact : <strong><%= i.contact_name || i.contact_email %></strong>
+      <% if (i.contact_position) { %>(<%= i.contact_position %>)<% } %>
+      · <%= i.contact_source === 'offre' ? "email fourni par l'offre" : 'trouvé via Hunter.io' %>
+      <% if (i.contact_confidence) { %>· fiabilité <%= i.contact_confidence %> %<% } %>
+      <% if (i.offer_url) { %>· <a href="<%= i.offer_url %>" target="_blank" rel="noopener noreferrer">voir l'offre</a><% } %>
+    </p>
+    <% if (i.error) { %><p class="mt-1 text-sm text-rose-400"><%= i.error %></p><% } %>
+
+    <form method="post" action="/queue/<%= i.id %>/send" class="mt-3 space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <details>
+        <summary class="cursor-pointer text-sm text-brand-300">Relire / modifier avant envoi</summary>
+        <div class="mt-3 space-y-3">
+          <label class="lbl">Destinataire
+            <input class="field" type="email" name="contact_email" value="<%= i.contact_email %>" required>
+          </label>
+          <label class="lbl">Objet
+            <input class="field" type="text" name="subject" value="<%= i.subject %>" maxlength="255" required>
+          </label>
+          <label class="lbl">Lettre (le CV est joint automatiquement)
+            <textarea class="field" name="body" rows="12" required><%= i.body %></textarea>
+          </label>
+        </div>
+      </details>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-sm" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Envoyer à <%= i.contact_email %></button>
+      </div>
+    </form>
+    <form method="post" action="/queue/<%= i.id %>/dismiss" class="mt-2">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <button class="btn btn-sm btn-secondary" type="submit">Ignorer</button>
+    </form>
+  </div>
+<% }) %>
+<%- include('../partials/footer') %>

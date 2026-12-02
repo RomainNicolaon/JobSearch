@@ -30,6 +30,7 @@ export function requireAdmin(_req: Request, res: Response, next: NextFunction): 
 export async function loadLocals(req: Request, res: Response, next: NextFunction): Promise<void> {
   res.locals.currentUser = null;
   res.locals.unreadCount = 0;
+  res.locals.pendingCount = 0;
   res.locals.flash = req.session.flash ?? null;
   delete req.session.flash;
 
@@ -48,6 +49,11 @@ export async function loadLocals(req: Request, res: Response, next: NextFunction
         [user.id],
       );
       res.locals.unreadCount = counts[0].c as number;
+      const [pending] = await pool.query<RowDataPacket[]>(
+        "SELECT COUNT(*) AS c FROM pending_applications WHERE user_id = ? AND status = 'pending'",
+        [user.id],
+      );
+      res.locals.pendingCount = pending[0].c as number;
     } else {
       req.session.userId = undefined;
     }

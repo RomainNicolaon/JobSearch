@@ -28,6 +28,16 @@
         <input type="hidden" name="offerId" value="<%= offer.id %>">
         <button class="btn" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Postuler automatiquement (lettre + CV)</button>
       </form>
+    <% } else if (canFindContact) { %>
+      <p class="mb-2 text-sm">Pas d'email dans l'offre : JobSearch peut chercher un contact <strong><%= contactCategory === 'tech' ? 'technique' : 'RH' %></strong> chez <strong><%= offer.entreprise.nom %></strong> et préparer la candidature, que vous relirez avant envoi.</p>
+      <% if (!currentUser.cv_path) { %>
+        <p class="hint mb-2">Ajoutez d'abord votre CV dans votre <a href="/profile">profil</a>.</p>
+      <% } %>
+      <form method="post" action="/queue/prepare" class="mb-3">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <input type="hidden" name="offerId" value="<%= offer.id %>">
+        <button class="btn" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Trouver un contact et préparer la candidature</button>
+      </form>
     <% } else { %>
       <p class="hint mb-3">Cette offre ne fournit pas d'email de contact : postulez via le site externe puis enregistrez votre candidature.</p>
     <% } %>

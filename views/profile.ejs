@@ -14,7 +14,7 @@
       <label class="lbl">Modèle de lettre de motivation
         <textarea class="field" name="cover_letter_template" rows="14"><%= currentUser.cover_letter_template ?? defaultTemplate %></textarea>
       </label>
-      <p class="hint">Variables remplacées automatiquement : <code class="rounded bg-white/10 px-1 text-brand-300">{{poste}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{entreprise}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{nom}}</code></p>
+      <p class="hint">Variables remplacées automatiquement : <code class="rounded bg-white/10 px-1 text-brand-300">{{poste}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{entreprise}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{nom}}</code>, <code class="rounded bg-white/10 px-1 text-brand-300">{{contact}}</code> (nom du contact trouvé), <code class="rounded bg-white/10 px-1 text-brand-300">{{salutation}}</code> (« Bonjour Prénom Nom, » ou « Madame, Monsieur, »)</p>
       <button class="btn" type="submit">Enregistrer</button>
     </form>
   </section>
