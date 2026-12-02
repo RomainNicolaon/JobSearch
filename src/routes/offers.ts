@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { pool } from '../config/db';
 import { APPLICATION_STATUSES, CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import { offerUrl } from '../services/applyService';
-import { categorizeOffer, hunterConfigured } from '../services/contactService';
+import { categorizeOffer } from '../services/contactService';
 import { getOffer, searchOffers, searchOffersBySalary, type SearchResult } from '../services/franceTravail';
 import { AppError, ApplicationRow } from '../types';
 import { setFlash } from '../utils';
@@ -88,7 +88,7 @@ router.get('/:id', async (req, res) => {
     offer,
     application: applications[0] ?? null,
     externalUrl: offerUrl(offer),
-    canFindContact: hunterConfigured() && Boolean(offer.entreprise?.nom),
+    canFindContact: Boolean(offer.entreprise?.nom),
     contactCategory: categorizeOffer(offer),
     statuses: APPLICATION_STATUSES,
   });

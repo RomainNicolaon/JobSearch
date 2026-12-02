@@ -19,7 +19,7 @@
 <% if (items.length === 0) { %>
   <p class="text-slate-400">
     Rien à valider. Activez « Candidatures auto » sur une <a href="/searches">recherche sauvegardée</a> :
-    pour chaque nouvelle offre, la lettre est remplie et un contact est trouvé<% if (hunterEnabled) { %> (email de l'offre, sinon RH ou tech de l'entreprise)<% } %>.
+    pour chaque nouvelle offre, la lettre est remplie et un contact est trouvé (email de l'offre, sinon adresse publiée sur le site de l'entreprise, sinon adresse devinée d'un dirigeant).
   </p>
 <% } %>
 
@@ -33,7 +33,7 @@
       <%= i.company ?? 'Entreprise non précisée' %>
       · contact : <strong><%= i.contact_name || i.contact_email %></strong>
       <% if (i.contact_position) { %>(<%= i.contact_position %>)<% } %>
-      · <%= i.contact_source === 'offre' ? "email fourni par l'offre" : 'trouvé via Hunter.io' %>
+      · <%= { offre: "email fourni par l'offre", site: "publié sur le site de l'entreprise", devine: 'adresse devinée, à vérifier', hunter: 'trouvé via Hunter.io' }[i.contact_source] ?? i.contact_source %>
       <% if (i.contact_confidence) { %>· fiabilité <%= i.contact_confidence %> %<% } %>
       <% if (i.offer_url) { %>· <a href="<%= i.offer_url %>" target="_blank" rel="noopener noreferrer">voir l'offre</a><% } %>
     </p>

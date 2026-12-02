@@ -4,7 +4,7 @@ import { env } from '../config/env';
 import { DEFAULT_COVER_LETTER } from '../constants';
 import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
-import { findContactForOffer, type FoundContact } from './contactService';
+import { findContactForOffer, type ContactSource, type FoundContact } from './contactService';
 import { senderAddress, sendMail } from './mailer';
 
 /** Remplace les variables {{poste}}, {{entreprise}}, {{nom}}, {{contact}}, {{salutation}} du modèle. */
@@ -47,7 +47,7 @@ export interface ApplicationDraft {
   to: string;
   contactName: string | null;
   contactPosition: string | null;
-  contactSource: 'offre' | 'hunter';
+  contactSource: ContactSource;
   subject: string;
   body: string;
 }
@@ -128,30 +128,30 @@ export async function applyByEmail(user: UserRow, offer: FtOffer): Promise<void>
 }
 
 export type QueueResult =
-  | { status: 'queued'; usedApi: boolean }
-  | { status: 'skipped'; reason: 'already' | 'no_contact' | 'no_cv'; usedApi: boolean };
+  | { status: 'queued'; usedLookup: boolean }
+  | { status: 'skipped'; reason: 'already' | 'no_contact' | 'no_cv'; usedLookup: boolean };
 
 /**
  * Prépare une candidature dans la file « À valider » : trouve le contact,
- * remplit la lettre, sans rien envoyer. allowApi=false : pas d'appel Hunter.
+ * remplit la lettre, sans rien envoyer. allowLookup=false : pas de recherche web.
  */
 export async function queueOffer(
   user: UserRow,
   offer: FtOffer,
   searchId: number | null,
-  allowApi = true,
+  allowLookup = true,
 ): Promise<QueueResult> {
-  if (!cvFilePath(user)) return { status: 'skipped', reason: 'no_cv', usedApi: false };
+  if (!cvFilePath(user)) return { status: 'skipped', reason: 'no_cv', usedLookup: false };
 
   const [dupes] = await pool.query<RowDataPacket[]>(
     `SELECT 1 FROM applications WHERE user_id = ? AND offer_id = ?
      UNION SELECT 1 FROM pending_applications WHERE user_id = ? AND offer_id = ?`,
     [user.id, offer.id, user.id, offer.id],
   );
-  if (dupes.length > 0) return { status: 'skipped', reason: 'already', usedApi: false };
+  if (dupes.length > 0) return { status: 'skipped', reason: 'already', usedLookup: false };
 
-  const { contact, usedApi } = await findContactForOffer(offer, allowApi);
-  if (!contact) return { status: 'skipped', reason: 'no_contact', usedApi };
+  const { contact, usedLookup } = await findContactForOffer(offer, allowLookup);
+  if (!contact) return { status: 'skipped', reason: 'no_contact', usedLookup };
 
   const { subject, body } = buildDraft(user, offer, contact);
   const [result] = await pool.query<ResultSetHeader>(
@@ -175,7 +175,7 @@ export async function queueOffer(
       body,
     ],
   );
-  return result.affectedRows > 0 ? { status: 'queued', usedApi } : { status: 'skipped', reason: 'already', usedApi };
+  return result.affectedRows > 0 ? { status: 'queued', usedLookup } : { status: 'skipped', reason: 'already', usedLookup };
 }
 
 /** Envoie une candidature de la file, éventuellement avec destinataire / texte modifiés. */
@@ -203,7 +203,7 @@ export async function sendPending(
       to,
       contactName: to === item.contact_email ? item.contact_name : null,
       contactPosition: to === item.contact_email ? item.contact_position : null,
-      contactSource: item.contact_source,
+      contactSource: item.contact_source as ContactSource,
       subject,
       body,
     });

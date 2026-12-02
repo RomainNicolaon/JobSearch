@@ -1,7 +1,7 @@
 import type { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
-import { AppError, type FtOffer, type SavedSearchRow, type UserRow } from '../types';
+import type { FtOffer, SavedSearchRow, UserRow } from '../types';
 import { queueOffer } from './applyService';
 import { searchOffers } from './franceTravail';
 import { renderEmail, sendMail } from './mailer';
@@ -83,7 +83,7 @@ async function runAlertsLocked(): Promise<void> {
   const emailQueue = new Map<number, { email: string; name: string; items: AlertItem[] }>();
   const queuedByUser = new Map<number, number>();
   const users = new Map<number, UserRow | null>();
-  let lookupsLeft = env.hunter.maxLookupsPerRun;
+  let lookupsLeft = env.contacts.maxLookupsPerRun;
 
   async function getUser(id: number): Promise<UserRow | null> {
     if (!users.has(id)) {
@@ -158,17 +158,11 @@ async function runAlertsLocked(): Promise<void> {
         for (const o of fresh) {
           try {
             const r = await queueOffer(user, o, s.id, lookupsLeft > 0);
-            if (r.usedApi) lookupsLeft -= 1;
+            if (r.usedLookup) lookupsLeft -= 1;
             if (r.status === 'queued') queuedByUser.set(s.user_id, (queuedByUser.get(s.user_id) ?? 0) + 1);
             if (r.status === 'skipped' && r.reason === 'no_cv') break;
           } catch (err) {
-            // Quota ou clé Hunter : inutile d'insister pendant cette exécution.
-            if (err instanceof AppError) {
-              console.error(`[alerts] préparation de candidature : ${err.message}`);
-              lookupsLeft = 0;
-            } else {
-              console.error(`[alerts] préparation de candidature pour l'offre ${o.id} en échec :`, err);
-            }
+            console.error(`[alerts] préparation de candidature pour l'offre ${o.id} en échec :`, err);
           }
         }
       }

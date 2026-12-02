@@ -36,11 +36,9 @@ export const env = {
     clientSecret: str('FT_CLIENT_SECRET'),
   },
 
-  hunter: {
-    /** Clé API Hunter.io : recherche d'un contact RH/tech quand l'offre n'a pas d'email. */
-    apiKey: str('HUNTER_API_KEY').trim(),
-    /** Appels Hunter au plus par exécution des alertes (protège le quota mensuel). */
-    maxLookupsPerRun: Number(str('HUNTER_MAX_LOOKUPS_PER_RUN', '15')),
+  contacts: {
+    /** Recherches de contact sur le web au plus par exécution des alertes (durée du cron). */
+    maxLookupsPerRun: Number(str('CONTACT_MAX_LOOKUPS_PER_RUN', '20')),
   },
 
   autoApply: {

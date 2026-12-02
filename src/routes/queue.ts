@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { pool } from '../config/db';
 import { env } from '../config/env';
 import { queueOffer, sendPending, sentToday } from '../services/applyService';
-import { hunterConfigured } from '../services/contactService';
 import { getOffer } from '../services/franceTravail';
 import { AppError, type PendingApplicationRow, type UserRow } from '../types';
 import { setFlash } from '../utils';
@@ -23,7 +22,6 @@ router.get('/', async (req, res) => {
     items,
     sentToday: sent,
     dailyLimit: env.autoApply.dailyLimit,
-    hunterEnabled: hunterConfigured(),
   });
 });
 

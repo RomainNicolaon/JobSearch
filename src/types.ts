@@ -85,7 +85,7 @@ export interface PendingApplicationRow extends RowDataPacket {
   contact_email: string;
   contact_name: string | null;
   contact_position: string | null;
-  contact_source: 'offre' | 'hunter';
+  contact_source: string;
   contact_confidence: number | null;
   subject: string;
   body: string;
@@ -102,8 +102,8 @@ export interface FtOffer {
   romeCode?: string;
   description?: string;
   dateCreation?: string;
-  entreprise?: { nom?: string };
-  lieuTravail?: { libelle?: string };
+  entreprise?: { nom?: string; url?: string };
+  lieuTravail?: { libelle?: string; codePostal?: string };
   typeContrat?: string;
   typeContratLibelle?: string;
   experienceLibelle?: string;
