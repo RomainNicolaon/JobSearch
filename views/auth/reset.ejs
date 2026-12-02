@@ -4,6 +4,7 @@
   <p class="mb-5 text-sm text-slate-400">Choisissez un nouveau mot de passe pour votre compte.</p>
   <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
   <form method="post" action="/reset/<%= token %>" class="space-y-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <label class="lbl">Nouveau mot de passe (8 caractères minimum)
       <input class="field" type="password" name="password" minlength="8" required autofocus>
     </label>

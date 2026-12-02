@@ -17,6 +17,7 @@
   <% if (user.id !== currentUser.id) { %>
     <div class="mt-4 border-t border-white/10 pt-4">
       <form method="post" action="/admin/users/<%= user.id %>/delete" onsubmit="return confirm('Supprimer définitivement cet utilisateur et toutes ses données (candidatures, recherches, notifications) ?')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <button class="btn btn-sm btn-danger" type="submit">Supprimer cet utilisateur</button>
       </form>
     </div>

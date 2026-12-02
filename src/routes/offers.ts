@@ -2,9 +2,8 @@ import { Router } from 'express';
 import { pool } from '../config/db';
 import { APPLICATION_STATUSES, CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import { offerUrl } from '../services/applyService';
-import { matchesSalary, searchOffers, type SearchResult } from '../services/franceTravail';
+import { getOffer, searchOffers, searchOffersBySalary, type SearchResult } from '../services/franceTravail';
 import { AppError, ApplicationRow } from '../types';
-import { getOffer } from '../services/franceTravail';
 import { setFlash } from '../utils';
 
 const router = Router();
@@ -23,25 +22,25 @@ router.get('/', async (req, res) => {
 
   if (hasSearch) {
     try {
-      results = await searchOffers({
+      const params = {
         keywords: q.keywords,
         contractType: q.contractType,
         experience: q.experience,
         department: q.department,
-        page,
-        pageSize: PAGE_SIZE,
-      });
+      };
       const salaryMin = Number(q.salaryMin) || 0;
-      if (salaryMin > 0) {
-        results.offers = results.offers.filter((o) => matchesSalary(o, salaryMin));
-      }
+      results =
+        salaryMin > 0
+          ? await searchOffersBySalary(params, salaryMin, page, PAGE_SIZE)
+          : await searchOffers({ ...params, page, pageSize: PAGE_SIZE });
       const qsBase = new URLSearchParams();
       for (const key of ['keywords', 'contractType', 'experience', 'department', 'salaryMin']) {
         if (q[key]) qsBase.set(key, q[key]!);
       }
       const makeUrl = (p: number) => `/offers?${qsBase.toString()}&page=${p}`;
       prevUrl = page > 0 ? makeUrl(page - 1) : null;
-      nextUrl = (page + 1) * PAGE_SIZE < results.total ? makeUrl(page + 1) : null;
+      const hasMore = results.hasMore ?? (page + 1) * PAGE_SIZE < results.total;
+      nextUrl = hasMore ? makeUrl(page + 1) : null;
     } catch (err) {
       if (err instanceof AppError) {
         error = err.message;

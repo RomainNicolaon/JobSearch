@@ -33,6 +33,7 @@
           </a>
         <% } %>
         <form action="/logout" method="post" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
           <button class="cursor-pointer border-0 bg-transparent p-0 text-sm font-medium text-slate-400 transition-colors hover:text-white" type="submit">Déconnexion</button>
         </form>
       <% } else { %>

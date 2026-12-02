@@ -1,6 +1,8 @@
 import { Router } from 'express';
+import type { ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
 import { CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
+import { seedSearch } from '../services/alertService';
 import type { SavedSearchRow } from '../types';
 import { setFlash } from '../utils';
 
@@ -31,7 +33,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const b = req.body as Record<string, string | undefined>;
   const label = String(b.label || b.keywords || 'Ma recherche').trim().slice(0, 100) || 'Ma recherche';
-  await pool.query(
+  const [result] = await pool.query<ResultSetHeader>(
     `INSERT INTO saved_searches (user_id, label, keywords, contract_type, experience, salary_min, location)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -44,7 +46,13 @@ router.post('/', async (req, res) => {
       b.location?.trim() || null,
     ],
   );
-  setFlash(req, 'success', `Recherche « ${label} » sauvegardée, alertes activées.`);
+  // Les offres déjà publiées ne déclenchent pas d'alerte : seules les nouvelles comptent.
+  // En cas d'échec, la prochaine exécution des alertes s'en charge (last_run_at reste NULL).
+  const [rows] = await pool.query<SavedSearchRow[]>('SELECT * FROM saved_searches WHERE id = ?', [result.insertId]);
+  if (rows[0]) {
+    await seedSearch(rows[0]).catch((err) => console.error('[searches] initialisation des alertes en échec :', err));
+  }
+  setFlash(req, 'success', `Recherche « ${label} » sauvegardée : vous serez alerté des nouvelles offres.`);
   res.redirect('/searches');
 });
 

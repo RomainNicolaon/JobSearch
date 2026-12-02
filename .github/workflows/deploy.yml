@@ -29,7 +29,8 @@ jobs:
       - name: Stage build output
         run: |
           mkdir -p release
-          cp -r dist views public release/
+          # migrations/ : appliquées automatiquement au démarrage de l'app
+          cp -r dist views public migrations release/
           cp package.json package-lock.json .htaccess release/
 
       - name: Sync build to server

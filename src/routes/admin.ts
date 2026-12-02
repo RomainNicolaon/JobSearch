@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import fs from 'fs';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { APPLICATION_STATUSES, CONTRACT_TYPES, EXPERIENCE_LEVELS } from '../constants';
 import type { ApplicationRow, NotificationRow, SavedSearchRow, UserRow } from '../types';
-import { setFlash } from '../utils';
+import { removeCvFile, setFlash } from '../utils';
 
 const router = Router();
 
@@ -101,9 +100,7 @@ router.post('/users/:id/delete', async (req, res) => {
   }
 
   await pool.query('DELETE FROM users WHERE id = ?', [id]);
-  if (user.cv_path) {
-    fs.promises.unlink(user.cv_path).catch(() => undefined);
-  }
+  removeCvFile(user);
   setFlash(req, 'success', 'Utilisateur supprimé.');
   res.redirect('/admin');
 });

@@ -9,9 +9,11 @@
     "css:build": "tailwindcss -i src/styles/tailwind.css -o public/css/style.css --minify",
     "build": "npm run css:build && tsc",
     "start": "node dist/src/server.js",
-    "db:init": "tsx scripts/dbInit.ts",
+    "db:init": "tsx scripts/migrate.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "alerts:run": "tsx scripts/runAlerts.ts"
+    "alerts:run": "tsx scripts/runAlerts.ts",
+    "alerts:run:prod": "node dist/scripts/runAlerts.js",
+    "db:migrate:prod": "node dist/scripts/migrate.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -17,12 +17,60 @@ interface AlertItem {
   searchLabel: string;
 }
 
+async function fetchOffersFor(s: SavedSearchRow): Promise<FtOffer[]> {
+  const { offers } = await searchOffers({
+    keywords: s.keywords ?? undefined,
+    contractType: s.contract_type ?? undefined,
+    experience: s.experience ?? undefined,
+    department: s.location ?? undefined,
+    publishedSince: 3,
+    pageSize: 50,
+  });
+  return offers;
+}
+
+async function markAlerted(searchId: number, offerIds: string[]): Promise<void> {
+  if (offerIds.length === 0) return;
+  await pool.query('INSERT IGNORE INTO alerted_offers (search_id, offer_id) VALUES ?', [
+    offerIds.map((id) => [searchId, id]),
+  ]);
+}
+
+/**
+ * Enregistre les offres déjà publiées d'une recherche sans notifier :
+ * seules les offres apparues ensuite déclencheront une alerte.
+ */
+export async function seedSearch(s: SavedSearchRow): Promise<void> {
+  const offers = await fetchOffersFor(s);
+  await markAlerted(s.id, offers.map((o) => o.id));
+  await pool.query('UPDATE saved_searches SET last_run_at = NOW() WHERE id = ?', [s.id]);
+}
+
 /**
  * Exécute toutes les recherches sauvegardées avec alertes activées :
  * crée les notifications in-app et envoie un email récapitulatif par utilisateur.
- * La table alerted_offers évite les doublons entre deux exécutions.
+ * La table alerted_offers évite les doublons entre deux exécutions, et un verrou
+ * MySQL empêche deux exécutions simultanées (plusieurs workers, cron système + interne).
  */
 export async function runAlerts(): Promise<void> {
+  const lockConn = await pool.getConnection();
+  try {
+    const [[lock]] = await lockConn.query<RowDataPacket[]>("SELECT GET_LOCK('jobsearch_alerts', 0) AS ok");
+    if (lock.ok !== 1) {
+      console.log('[alerts] déjà en cours dans un autre processus, on passe.');
+      return;
+    }
+    try {
+      await runAlertsLocked();
+    } finally {
+      await lockConn.query("SELECT RELEASE_LOCK('jobsearch_alerts')");
+    }
+  } finally {
+    lockConn.release();
+  }
+}
+
+async function runAlertsLocked(): Promise<void> {
   console.log('[alerts] démarrage…');
   const [searches] = await pool.query<SearchWithUser[]>(
     `SELECT s.*, u.email AS user_email, u.name AS user_name
@@ -34,20 +82,24 @@ export async function runAlerts(): Promise<void> {
   const emailQueue = new Map<number, { email: string; name: string; items: AlertItem[] }>();
 
   for (const s of searches) {
+    // Jamais exécutée (ex. l'appel API a échoué à la création) : on enregistre sans notifier.
+    if (!s.last_run_at) {
+      try {
+        await seedSearch(s);
+      } catch (err) {
+        console.error(`[alerts] initialisation de la recherche #${s.id} en échec :`, err);
+      }
+      continue;
+    }
+
     let offers: FtOffer[];
     try {
-      ({ offers } = await searchOffers({
-        keywords: s.keywords ?? undefined,
-        contractType: s.contract_type ?? undefined,
-        experience: s.experience ?? undefined,
-        department: s.location ?? undefined,
-        publishedSince: 3,
-        pageSize: 50,
-      }));
+      offers = await fetchOffersFor(s);
     } catch (err) {
       console.error(`[alerts] recherche #${s.id} (« ${s.label} ») en échec :`, err);
       continue;
     }
+    await pool.query('UPDATE saved_searches SET last_run_at = NOW() WHERE id = ?', [s.id]);
     if (offers.length === 0) continue;
 
     const ids = offers.map((o) => o.id);
@@ -58,8 +110,8 @@ export async function runAlerts(): Promise<void> {
     const seen = new Set(seenRows.map((r) => r.offer_id as string));
     const fresh = offers.filter((o) => !seen.has(o.id));
 
+    await markAlerted(s.id, fresh.map((o) => o.id));
     for (const o of fresh) {
-      await pool.query('INSERT IGNORE INTO alerted_offers (search_id, offer_id) VALUES (?, ?)', [s.id, o.id]);
       await pool.query(
         `INSERT INTO notifications (user_id, type, title, body, offer_id, url)
          VALUES (?, 'offer_alert', ?, ?, ?, ?)`,

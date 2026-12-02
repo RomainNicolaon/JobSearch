@@ -5,8 +5,10 @@ import cron from 'node-cron';
 import path from 'path';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from './config/db';
-import { env } from './config/env';
+import { assertProductionConfig, env } from './config/env';
+import { runMigrations } from './db/migrate';
 import { loadLocals, requireAdmin, requireAuth } from './middleware/auth';
+import { csrfLocals, csrfProtection } from './middleware/security';
 import adminRoutes from './routes/admin';
 import applicationsRoutes from './routes/applications';
 import authRoutes from './routes/auth';
@@ -16,7 +18,12 @@ import profileRoutes from './routes/profile';
 import searchesRoutes from './routes/searches';
 import { runAlerts } from './services/alertService';
 
+assertProductionConfig();
+
 const app = express();
+
+// Derrière Apache/Passenger (o2switch) : req.ip et req.secure viennent du proxy.
+app.set('trust proxy', 1);
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(process.cwd(), 'views'));
@@ -46,11 +53,14 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
+      secure: env.isProd,
       maxAge: 1000 * 60 * 60 * 24 * 14, // 14 jours
     },
   }),
 );
 
+app.use(csrfLocals);
+app.use(csrfProtection);
 app.use(loadLocals);
 
 app.get('/', async (req, res) => {
@@ -120,6 +130,15 @@ async function start(): Promise<void> {
     } else if (code === 'ER_ACCESS_DENIED_ERROR') {
       console.error('Identifiants refusés : vérifiez DB_USER/DB_PASSWORD dans .env.');
     }
+    process.exit(1);
+  }
+
+  // Applique les migrations en attente : le déploiement FTP ne peut pas lancer de commande.
+  try {
+    const count = await runMigrations({ log: (m) => console.log(`[migrations] ${m}`) });
+    if (count > 0) console.log(`[migrations] ${count} migration(s) appliquée(s).`);
+  } catch (err) {
+    console.error('[migrations] échec, démarrage annulé :', err);
     process.exit(1);
   }
 

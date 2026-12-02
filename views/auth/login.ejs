@@ -4,6 +4,7 @@
   <p class="mb-5 text-sm text-slate-400">Content de vous revoir.</p>
   <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
   <form method="post" action="/login" class="space-y-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <label class="lbl">Email
       <input class="field" type="email" name="email" value="<%= values.email ?? '' %>" required autofocus>
     </label>

@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import path from 'path';
 
 dotenv.config();
 
@@ -6,10 +7,17 @@ function str(name: string, fallback = ''): string {
   return process.env[name] ?? fallback;
 }
 
+const DEFAULT_SESSION_SECRET = 'dev-secret-a-changer';
+const baseUrl = str('BASE_URL', 'http://localhost:3000');
+
 export const env = {
   port: Number(str('PORT', '3000')),
-  baseUrl: str('BASE_URL', 'http://localhost:3000'),
-  sessionSecret: str('SESSION_SECRET', 'dev-secret-a-changer'),
+  baseUrl,
+  /** Production = NODE_ENV=production ou URL publique en HTTPS. */
+  isProd: str('NODE_ENV') === 'production' || baseUrl.startsWith('https://'),
+  sessionSecret: str('SESSION_SECRET', DEFAULT_SESSION_SECRET),
+  /** Dossier des CV. Les chemins stockés en base sont relatifs à ce dossier. */
+  uploadDir: path.resolve(str('UPLOAD_DIR', path.join(process.cwd(), 'uploads'))),
 
   admin: {
     email: str('ADMIN_EMAIL').trim().toLowerCase(),
@@ -38,7 +46,19 @@ export const env = {
   },
 
   alerts: {
+    /** Cron interne au serveur web. À désactiver si une tâche cron système lance alerts:run:prod. */
     enabled: str('ALERTS_ENABLED', 'true') === 'true',
     cron: str('ALERTS_CRON', '0 */2 * * *'),
   },
 };
+
+/** Refuse de démarrer en production avec un secret de session faible ou absent. */
+export function assertProductionConfig(): void {
+  if (!env.isProd) return;
+  if (env.sessionSecret === DEFAULT_SESSION_SECRET || env.sessionSecret.length < 32) {
+    throw new Error(
+      'SESSION_SECRET absent, par défaut ou trop court (32 caractères minimum) en production. ' +
+        'Générez-en un : node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"',
+    );
+  }
+}

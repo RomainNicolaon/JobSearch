@@ -2,20 +2,20 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import fs from 'fs';
 import multer from 'multer';
-import path from 'path';
 import { pool } from '../config/db';
 import { DEFAULT_COVER_LETTER } from '../constants';
 import { AppError, UserRow } from '../types';
-import { setFlash } from '../utils';
+import { env } from '../config/env';
+import { rejectCsrf, verifyCsrf } from '../middleware/security';
+import { cvFilePath, removeCvFile, setFlash } from '../utils';
 
 const router = Router();
 
-const uploadDir = path.join(process.cwd(), 'uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
+fs.mkdirSync(env.uploadDir, { recursive: true });
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: uploadDir,
+    destination: env.uploadDir,
     filename: (req, _file, cb) => cb(null, `cv-${req.session.userId}-${Date.now()}.pdf`),
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -73,6 +73,11 @@ router.post('/password', async (req, res) => {
 
 router.post('/cv', (req, res, next) => {
   upload.single('cv')(req, res, async (err?: unknown) => {
+    // Corps multipart : le jeton CSRF n'est lisible qu'après multer.
+    if (!verifyCsrf(req)) {
+      if (req.file) fs.promises.unlink(req.file.path).catch(() => undefined);
+      return rejectCsrf(res);
+    }
     if (err) {
       const message =
         err instanceof AppError
@@ -87,11 +92,9 @@ router.post('/cv', (req, res, next) => {
     }
     try {
       const user = res.locals.currentUser as UserRow;
-      if (user.cv_path) {
-        fs.promises.unlink(user.cv_path).catch(() => undefined);
-      }
+      removeCvFile(user);
       await pool.query('UPDATE users SET cv_path = ?, cv_filename = ? WHERE id = ?', [
-        req.file.path,
+        req.file.filename,
         req.file.originalname,
         user.id,
       ]);
@@ -105,17 +108,18 @@ router.post('/cv', (req, res, next) => {
 
 router.get('/cv', (req, res) => {
   const user = res.locals.currentUser as UserRow;
-  if (!user.cv_path || !fs.existsSync(user.cv_path)) {
+  const file = cvFilePath(user);
+  if (!file) {
     setFlash(req, 'error', 'Aucun CV sur votre profil.');
     return res.redirect('/profile');
   }
-  res.download(user.cv_path, user.cv_filename ?? 'cv.pdf');
+  res.download(file, user.cv_filename ?? 'cv.pdf');
 });
 
 /** Page lecteur PDF intégré (PDF.js). */
 router.get('/cv/view', (req, res) => {
   const user = res.locals.currentUser as UserRow;
-  if (!user.cv_path || !fs.existsSync(user.cv_path)) {
+  if (!cvFilePath(user)) {
     setFlash(req, 'error', 'Aucun CV sur votre profil.');
     return res.redirect('/profile');
   }
@@ -125,13 +129,14 @@ router.get('/cv/view', (req, res) => {
 /** Flux PDF brut consommé par le lecteur. */
 router.get('/cv/file', (req, res) => {
   const user = res.locals.currentUser as UserRow;
-  if (!user.cv_path || !fs.existsSync(user.cv_path)) {
+  const file = cvFilePath(user);
+  if (!file) {
     setFlash(req, 'error', 'Aucun CV sur votre profil.');
     return res.redirect('/profile');
   }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'inline; filename="cv.pdf"');
-  res.sendFile(path.resolve(user.cv_path));
+  res.sendFile(file);
 });
 
 export default router;

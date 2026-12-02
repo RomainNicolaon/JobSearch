@@ -3,6 +3,7 @@
   <h1 class="text-2xl font-bold text-white">Notifications</h1>
   <% if (notifications.some((n) => !n.is_read)) { %>
     <form method="post" action="/notifications/read-all">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <button class="btn btn-sm btn-secondary" type="submit">Tout marquer comme lu</button>
     </form>
   <% } %>
@@ -19,6 +20,7 @@
       <% if (n.url) { %><a class="btn btn-sm" href="<%= n.url %>">Voir l'offre</a><% } %>
       <% if (!n.is_read) { %>
         <form method="post" action="/notifications/<%= n.id %>/read" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
           <button class="btn btn-sm btn-secondary" type="submit">Marquer comme lu</button>
         </form>
       <% } %>

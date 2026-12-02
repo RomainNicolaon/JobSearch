@@ -30,6 +30,7 @@
     </p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <form method="post" action="/applications/<%= a.id %>/update" class="flex flex-1 flex-wrap items-center gap-2">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <select class="field mt-0 w-auto" name="status">
           <% Object.entries(statuses).forEach(([code, label]) => { %>
             <option value="<%= code %>" <%= a.status === code ? 'selected' : '' %>><%= label %></option>
@@ -39,6 +40,7 @@
         <button class="btn btn-sm" type="submit">Mettre à jour</button>
       </form>
       <form method="post" action="/applications/<%= a.id %>/delete" onsubmit="return confirm('Supprimer cette candidature ?')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>
       </form>
     </div>

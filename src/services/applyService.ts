@@ -1,8 +1,8 @@
-import fs from 'fs';
 import { pool } from '../config/db';
 import { DEFAULT_COVER_LETTER } from '../constants';
 import { AppError, ApplicationRow, FtOffer, UserRow } from '../types';
-import { sendMail } from './mailer';
+import { cvFilePath } from '../utils';
+import { senderAddress, sendMail } from './mailer';
 
 /** Remplace les variables {{poste}}, {{entreprise}}, {{nom}} dans le modèle. */
 export function renderCoverLetter(template: string, vars: Record<string, string>): string {
@@ -20,7 +20,8 @@ export async function applyByEmail(user: UserRow, offer: FtOffer): Promise<void>
   if (!to) {
     throw new AppError("Cette offre ne fournit pas d'email de contact : postulez via le site de l'offre.");
   }
-  if (!user.cv_path || !fs.existsSync(user.cv_path)) {
+  const cvPath = cvFilePath(user);
+  if (!cvPath) {
     throw new AppError('Ajoutez votre CV à votre profil avant de postuler automatiquement.');
   }
 
@@ -38,12 +39,16 @@ export async function applyByEmail(user: UserRow, offer: FtOffer): Promise<void>
     nom: user.name,
   });
 
+  // Le SMTP (Gmail…) impose sa propre adresse d'expéditeur : on affiche le nom du
+  // candidat, les réponses vont chez lui (replyTo) et il reçoit une copie (bcc).
   await sendMail({
     to,
+    from: { name: `${user.name} (via JobSearch)`, address: senderAddress() },
     replyTo: user.email,
+    bcc: user.email,
     subject: `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`,
     text: letter,
-    attachments: [{ filename: user.cv_filename ?? 'cv.pdf', path: user.cv_path }],
+    attachments: [{ filename: user.cv_filename ?? 'cv.pdf', path: cvPath }],
   });
 
   await pool.query(

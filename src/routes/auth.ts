@@ -4,6 +4,7 @@ import { Router, type Request } from 'express';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
+import { byEmail, byIp, rateLimit } from '../middleware/security';
 import { renderEmail, sendMail } from '../services/mailer';
 import { AppError, type UserRow } from '../types';
 import { setFlash } from '../utils';
@@ -11,6 +12,40 @@ import { setFlash } from '../utils';
 const router = Router();
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+const MIN = 60_000;
+const TOO_MANY = 'Trop de tentatives. Patientez quelques minutes avant de réessayer.';
+
+const loginLimit = rateLimit(
+  [
+    { name: 'login-ip', max: 30, windowMs: 15 * MIN, key: byIp },
+    { name: 'login-email', max: 10, windowMs: 15 * MIN, key: byEmail },
+  ],
+  (req, res) => res.render('auth/login', { title: 'Connexion', error: TOO_MANY, values: { email: byEmail(req) } }),
+);
+
+const registerLimit = rateLimit(
+  [{ name: 'register-ip', max: 10, windowMs: 60 * MIN, key: byIp }],
+  (req, res) =>
+    res.render('auth/register', {
+      title: 'Inscription',
+      error: TOO_MANY,
+      values: { name: String(req.body.name || ''), email: byEmail(req) },
+    }),
+);
+
+const forgotLimit = rateLimit(
+  [
+    { name: 'forgot-ip', max: 5, windowMs: 60 * MIN, key: byIp },
+    { name: 'forgot-email', max: 3, windowMs: 60 * MIN, key: byEmail },
+  ],
+  (_req, res) => res.render('auth/forgot', { title: 'Mot de passe oublié', error: TOO_MANY, done: false }),
+);
+
+const resetLimit = rateLimit(
+  [{ name: 'reset-ip', max: 10, windowMs: 15 * MIN, key: byIp }],
+  (req, res) => res.render('auth/reset', { title: 'Nouveau mot de passe', error: TOO_MANY, token: req.params.token }),
+);
 
 /** Hash SHA-256 d'un jeton (on ne stocke jamais le jeton en clair). */
 function hashToken(token: string): string {
@@ -28,7 +63,7 @@ router.get('/register', (req, res) => {
   res.render('auth/register', { title: 'Inscription', error: null, values: {} });
 });
 
-router.post('/register', async (req, res) => {
+router.post('/register', registerLimit, async (req, res) => {
   const name = String(req.body.name || '').trim();
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
@@ -67,7 +102,7 @@ router.get('/login', (req, res) => {
   res.render('auth/login', { title: 'Connexion', error: null, values: {} });
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimit, async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
 
@@ -94,7 +129,7 @@ router.get('/forgot', (req, res) => {
   res.render('auth/forgot', { title: 'Mot de passe oublié', error: null, done: false });
 });
 
-router.post('/forgot', async (req, res) => {
+router.post('/forgot', forgotLimit, async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) {
     return res.status(400).render('auth/forgot', { title: 'Mot de passe oublié', error: 'Adresse email invalide.', done: false });
@@ -156,8 +191,8 @@ router.get('/reset/:token', async (req, res) => {
   res.render('auth/reset', { title: 'Nouveau mot de passe', error: null, token: req.params.token });
 });
 
-router.post('/reset/:token', async (req, res) => {
-  const token = req.params.token;
+router.post('/reset/:token', resetLimit, async (req, res) => {
+  const token = String(req.params.token);
   const password = String(req.body.password || '');
   const confirm = String(req.body.confirm_password || '');
 

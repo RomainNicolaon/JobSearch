@@ -35,8 +35,10 @@
 
 <% if (results) { %>
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="text-lg font-semibold"><%= results.total %> offre(s) trouvée(s)</h2>
+    <h2 class="text-lg font-semibold"><%= results.totalIsMinimum ? 'Au moins ' : '' %><%= results.total %> offre(s) trouvée(s)</h2>
     <form method="post" action="/searches" class="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+<input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <input type="hidden" name="keywords" value="<%= q.keywords ?? '' %>">
       <input type="hidden" name="contract_type" value="<%= q.contractType ?? '' %>">
       <input type="hidden" name="experience" value="<%= q.experience ?? '' %>">

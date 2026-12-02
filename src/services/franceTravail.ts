@@ -46,6 +46,10 @@ export interface SearchParams {
 export interface SearchResult {
   offers: FtOffer[];
   total: number;
+  /** true si total est un minimum (filtre salaire : toutes les offres n'ont pas été parcourues). */
+  totalIsMinimum?: boolean;
+  /** Une page suivante existe (renseigné par searchOffersBySalary). */
+  hasMore?: boolean;
 }
 
 export async function searchOffers(params: SearchParams): Promise<SearchResult> {
@@ -85,6 +89,43 @@ export async function getOffer(id: string): Promise<FtOffer | null> {
     throw new Error(`API France Travail : erreur ${res.status} sur le détail de l'offre.`);
   }
   return (await res.json()) as FtOffer;
+}
+
+const FT_MAX_RANGE = 150; // taille max d'une plage demandée à l'API
+const SALARY_SCAN_LIMIT = 1050; // offres parcourues au plus pour un filtre salaire (7 appels)
+
+/**
+ * Recherche avec filtre salaire : l'API ne sait pas filtrer par salaire, donc on
+ * parcourt les résultats par plages de 150, on filtre, puis on pagine sur les offres
+ * retenues. Les pages sont ainsi complètes et le total correspond au filtre.
+ */
+export async function searchOffersBySalary(
+  params: Omit<SearchParams, 'page' | 'pageSize'>,
+  salaryMinAnnual: number,
+  page: number,
+  pageSize: number,
+): Promise<SearchResult> {
+  const needed = (page + 1) * pageSize + 1; // +1 pour savoir s'il existe une page suivante
+  const matched: FtOffer[] = [];
+  let scanned = 0;
+  let apiTotal = Infinity;
+
+  while (matched.length < needed && scanned < apiTotal && scanned < SALARY_SCAN_LIMIT) {
+    const chunk = await searchOffers({ ...params, page: scanned / FT_MAX_RANGE, pageSize: FT_MAX_RANGE });
+    apiTotal = chunk.total;
+    if (chunk.offers.length === 0) break;
+    matched.push(...chunk.offers.filter((o) => matchesSalary(o, salaryMinAnnual)));
+    scanned += chunk.offers.length;
+    if (chunk.offers.length < FT_MAX_RANGE) break;
+  }
+
+  const exhausted = scanned >= apiTotal || scanned % FT_MAX_RANGE !== 0;
+  return {
+    offers: matched.slice(page * pageSize, (page + 1) * pageSize),
+    total: matched.length,
+    totalIsMinimum: !exhausted,
+    hasMore: matched.length >= needed,
+  };
 }
 
 /**

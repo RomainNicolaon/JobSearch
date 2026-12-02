@@ -14,7 +14,10 @@ export interface MailOptions {
   subject: string;
   text: string;
   html?: string;
+  /** Remplace MAIL_FROM (l'adresse doit rester celle du compte SMTP). */
+  from?: { name: string; address: string };
   replyTo?: string;
+  bcc?: string;
   attachments?: { filename: string; path: string }[];
 }
 
@@ -22,7 +25,13 @@ export async function sendMail(opts: MailOptions): Promise<void> {
   if (!env.smtp.user || !env.smtp.pass) {
     throw new AppError('Envoi d\'email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.');
   }
-  await transporter.sendMail({ from: env.smtp.from, ...opts });
+  await transporter.sendMail({ ...opts, from: opts.from ?? env.smtp.from });
+}
+
+/** Adresse email nue de l'expéditeur configuré (MAIL_FROM peut être « Nom <adresse> »). */
+export function senderAddress(): string {
+  const match = env.smtp.from.match(/<([^>]+)>/);
+  return (match ? match[1] : env.smtp.from).trim() || env.smtp.user;
 }
 
 // --- Gabarit d'email aux couleurs de l'app --------------------------------

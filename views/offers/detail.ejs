@@ -24,6 +24,7 @@
         <p class="hint mb-2">Ajoutez d'abord votre CV dans votre <a href="/profile">profil</a> pour activer l'envoi automatique.</p>
       <% } %>
       <form method="post" action="/applications/apply" class="mb-3">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <input type="hidden" name="offerId" value="<%= offer.id %>">
         <button class="btn" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Postuler automatiquement (lettre + CV)</button>
       </form>
@@ -35,6 +36,7 @@
         <a class="btn btn-secondary" href="<%= externalUrl %>" target="_blank" rel="noopener noreferrer">Voir / postuler sur le site de l'offre</a>
       <% } %>
       <form method="post" action="/applications/manual">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <input type="hidden" name="offerId" value="<%= offer.id %>">
         <button class="btn btn-secondary" type="submit">Marquer comme postulé (suivi manuel)</button>
       </form>

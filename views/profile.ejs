@@ -4,6 +4,7 @@
   <section class="card mb-0">
     <h2 class="mb-3 text-lg font-semibold">Informations & lettre de motivation</h2>
     <form method="post" action="/profile" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <label class="lbl">Nom complet
         <input class="field" type="text" name="name" value="<%= currentUser.name %>" maxlength="100" required>
       </label>
@@ -29,6 +30,7 @@
       <p class="hint mb-3">Aucun CV pour le moment — il est requis pour la candidature automatique par email.</p>
     <% } %>
     <form method="post" action="/profile/cv" enctype="multipart/form-data" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <label class="lbl">Fichier PDF (5 Mo max)
         <input class="field" type="file" name="cv" accept="application/pdf" required>
       </label>
@@ -38,6 +40,7 @@
   <section class="card mb-0">
     <h2 class="mb-3 text-lg font-semibold text-white">Changer mon mot de passe</h2>
     <form method="post" action="/profile/password" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <label class="lbl">Mot de passe actuel
         <input class="field" type="password" name="current_password" required autocomplete="current-password">
       </label>

@@ -4,6 +4,7 @@
   <p class="mb-5 text-sm text-slate-400">Créez votre compte en quelques secondes.</p>
   <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
   <form method="post" action="/register" class="space-y-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <label class="lbl">Nom complet
       <input class="field" type="text" name="name" value="<%= values.name ?? '' %>" maxlength="100" required autofocus>
     </label>

@@ -4,6 +4,7 @@ import 'express-session';
 declare module 'express-session' {
   interface SessionData {
     userId?: number;
+    csrfToken?: string;
     flash?: { type: 'success' | 'error'; message: string };
   }
 }
@@ -34,6 +35,7 @@ export interface SavedSearchRow extends RowDataPacket {
   location: string | null;
   alerts_enabled: number;
   email_alerts: number;
+  last_run_at: Date | null;
   created_at: Date;
 }
 

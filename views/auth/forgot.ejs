@@ -8,6 +8,7 @@
     <p class="mb-5 text-sm text-slate-400">Saisissez votre email : nous vous enverrons un lien pour définir un nouveau mot de passe.</p>
     <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
     <form method="post" action="/forgot" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <label class="lbl">Email
         <input class="field" type="email" name="email" required autofocus>
       </label>
