@@ -24,7 +24,6 @@
     "express-session": "^1.19.0",
     "multer": "^2.2.0",
     "mysql2": "^3.23.2",
-    "node-cron": "^4.6.0",
     "nodemailer": "^9.0.3",
     "notyf": "^3.10.0",
     "pdfjs-dist": "^4.10.38"
@@ -37,7 +36,6 @@
     "@types/express-session": "^1.19.0",
     "@types/multer": "^2.2.0",
     "@types/node": "^26.1.2",
-    "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.1",
     "concurrently": "^10.0.4",
     "tailwindcss": "^4.3.3",

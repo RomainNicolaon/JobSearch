@@ -44,12 +44,6 @@ export const env = {
     pass: str('SMTP_PASS'),
     from: str('MAIL_FROM', str('SMTP_USER')),
   },
-
-  alerts: {
-    /** Cron interne au serveur web. À désactiver si une tâche cron système lance alerts:run:prod. */
-    enabled: str('ALERTS_ENABLED', 'true') === 'true',
-    cron: str('ALERTS_CRON', '0 */2 * * *'),
-  },
 };
 
 /** Refuse de démarrer en production avec un secret de session faible ou absent. */

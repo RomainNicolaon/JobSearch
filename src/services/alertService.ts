@@ -50,7 +50,7 @@ export async function seedSearch(s: SavedSearchRow): Promise<void> {
  * Exécute toutes les recherches sauvegardées avec alertes activées :
  * crée les notifications in-app et envoie un email récapitulatif par utilisateur.
  * La table alerted_offers évite les doublons entre deux exécutions, et un verrou
- * MySQL empêche deux exécutions simultanées (plusieurs workers, cron système + interne).
+ * MySQL empêche deux exécutions simultanées (exécution plus longue que l'intervalle du cron, lancement manuel).
  */
 export async function runAlerts(): Promise<void> {
   const lockConn = await pool.getConnection();

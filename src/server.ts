@@ -1,7 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import session from 'express-session';
 import MySQLStoreFactory from 'express-mysql-session';
-import cron from 'node-cron';
 import path from 'path';
 import type { RowDataPacket } from 'mysql2';
 import { pool } from './config/db';
@@ -16,7 +15,6 @@ import notificationsRoutes from './routes/notifications';
 import offersRoutes from './routes/offers';
 import profileRoutes from './routes/profile';
 import searchesRoutes from './routes/searches';
-import { runAlerts } from './services/alertService';
 
 assertProductionConfig();
 
@@ -98,13 +96,6 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
   res.status(500).render('error', { title: 'Erreur', message: 'Une erreur interne est survenue. Réessayez plus tard.' });
 });
-
-if (env.alerts.enabled) {
-  cron.schedule(env.alerts.cron, () => {
-    runAlerts().catch((err) => console.error('[alerts] exécution en échec :', err));
-  });
-  console.log(`[alerts] planifiées (cron : ${env.alerts.cron})`);
-}
 
 // Vérifie la connexion MySQL avant d'accepter des requêtes,
 // pour échouer immédiatement avec un message clair.
