@@ -64,7 +64,13 @@ export async function runMigrations(opts: MigrateOptions = {}): Promise<number> 
       for (const file of files) {
         if (applied.has(file)) continue;
         const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8').trim();
-        if (sql) await connection.query(sql);
+        if (sql) {
+          try {
+            await connection.query(sql);
+          } catch (err) {
+            throw new Error(`Migration ${file} en échec : ${(err as Error).message}`, { cause: err });
+          }
+        }
         await connection.query('INSERT INTO schema_migrations (name) VALUES (?)', [file]);
         log(`+ migration appliquée : ${file}`);
         count += 1;
