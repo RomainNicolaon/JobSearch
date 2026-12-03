@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { pool } from '../config/db';
 import { env } from '../config/env';
-import { queueOffer, sendPending, sentToday } from '../services/applyService';
+import { buildDraft, queueOffer, sendPending, sentToday } from '../services/applyService';
 import { getOffer } from '../services/franceTravail';
-import { AppError, type PendingApplicationRow, type UserRow } from '../types';
+import { AppError, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { setFlash } from '../utils';
 
 const router = Router();
@@ -96,6 +96,32 @@ router.post('/send-all', async (req, res) => {
   if (failed) parts.push(`${failed} en échec`);
   if (stopReason) parts.push(stopReason);
   setFlash(req, sent > 0 && !failed && !stopReason ? 'success' : 'error', parts.join(' · '));
+  res.redirect('/queue');
+});
+
+/** Refait objet et lettre avec le modèle et le genre actuels du profil (même contact). */
+router.post('/:id/regenerate', async (req, res) => {
+  const user = res.locals.currentUser as UserRow;
+  const [[item]] = await pool.query<PendingApplicationRow[]>(
+    "SELECT * FROM pending_applications WHERE id = ? AND user_id = ? AND status IN ('pending', 'failed')",
+    [req.params.id, user.id],
+  );
+  if (item) {
+    const spontaneous = item.offer_id.startsWith('spont-');
+    const { subject, body } = buildDraft(
+      user,
+      {
+        id: item.offer_id,
+        intitule: item.offer_title,
+        entreprise: { nom: item.company ?? undefined },
+        spontaneous,
+        siren: spontaneous ? item.offer_id.slice(6) : undefined,
+      } as FtOffer,
+      { name: item.contact_name },
+    );
+    await pool.query('UPDATE pending_applications SET subject = ?, body = ? WHERE id = ?', [subject, body, item.id]);
+    setFlash(req, 'success', 'Lettre regénérée avec votre modèle actuel.');
+  }
   res.redirect('/queue');
 });
 

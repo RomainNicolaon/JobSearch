@@ -108,13 +108,17 @@ router.post('/prepare', async (req, res) => {
     setFlash(req, 'error', 'Cochez au moins une entreprise.');
     return res.redirect(safeBack);
   }
-  // Une entreprise en échec ou sans contact peut être relancée.
+  // Une entreprise ignorée, en échec ou sans contact peut être relancée : la
+  // candidature ignorée est effacée pour que la nouvelle (lettre à jour) la remplace.
+  // Celles encore à valider ou déjà envoyées sont écartées par queueOffer.
   for (const c of picked) {
+    await pool.query("DELETE FROM pending_applications WHERE user_id = ? AND offer_id = ? AND status = 'dismissed'", [
+      user.id,
+      `spont-${c.siren}`,
+    ]);
     await pool.query(
       `INSERT INTO prospect_requests (user_id, siren, company_name, postal_code, poste) VALUES (?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         status = IF(status IN ('error', 'no_contact'), 'todo', status),
-         poste = IF(status = 'todo', VALUES(poste), poste)`,
+       ON DUPLICATE KEY UPDATE status = 'todo', error = NULL, poste = VALUES(poste)`,
       [user.id, c.siren, c.name.slice(0, 255), c.postal, poste],
     );
   }

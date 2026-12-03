@@ -59,10 +59,16 @@
         <button class="btn btn-sm" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Envoyer à <%= i.contact_email %></button>
       </div>
     </form>
-    <form method="post" action="/queue/<%= i.id %>/dismiss" class="mt-2">
-      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-      <button class="btn btn-sm btn-secondary" type="submit">Ignorer</button>
-    </form>
+    <div class="mt-2 flex flex-wrap gap-2">
+      <form method="post" action="/queue/<%= i.id %>/regenerate" onsubmit="return confirm('Remplacer l’objet et la lettre par votre modèle actuel ? Vos modifications seront perdues.')">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="btn btn-sm btn-secondary" type="submit" title="Reprend le modèle et le genre de votre profil">Regénérer la lettre</button>
+      </form>
+      <form method="post" action="/queue/<%= i.id %>/dismiss">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="btn btn-sm btn-secondary" type="submit">Ignorer</button>
+      </form>
+    </div>
   </div>
 <% }) %>
 <%- include('../partials/footer') %>

@@ -51,11 +51,11 @@
     <% } %>
     <% result.companies.forEach((co) => { %>
       <label class="card card-interactive flex cursor-pointer items-start gap-3">
-        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= co.siren %>|<%= co.postalCode ?? '' %>|<%= co.name %>" <%= co.status ? 'disabled' : '' %>>
+        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= co.siren %>|<%= co.postalCode ?? '' %>|<%= co.name %>" <%= co.status && !co.retryable ? 'disabled' : '' %>>
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-white"><%= co.name %></span>
-            <% if (co.status) { %><span class="badge-status status-entretien"><%= co.status %></span><% } %>
+            <% if (co.status) { %><span class="badge-status status-entretien"><%= co.status %><%= co.retryable ? ' — cochez pour relancer' : '' %></span><% } %>
           </span>
           <span class="meta block">
             <%= [co.effectif, co.city ? co.city + (co.postalCode ? ' (' + co.postalCode + ')' : '') : null, co.naf].filter(Boolean).join(' · ') %>

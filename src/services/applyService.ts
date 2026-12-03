@@ -20,7 +20,7 @@ export function offerUrl(offer: FtOffer): string | null {
 }
 
 /** Objet et corps de l'email de candidature, prêts à être relus. */
-export function buildDraft(user: UserRow, offer: FtOffer, contact: FoundContact | null): { subject: string; body: string } {
+export function buildDraft(user: UserRow, offer: FtOffer, contact: Pick<FoundContact, 'name'> | null): { subject: string; body: string } {
   const contactName = contact?.name ?? '';
   const template = offer.spontaneous
     ? user.spontaneous_letter_template || DEFAULT_SPONTANEOUS_LETTER

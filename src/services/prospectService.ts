@@ -82,6 +82,8 @@ export interface Company {
   postalCode: string | null;
   /** État pour l'utilisateur : envoyée, à valider, en préparation… */
   status?: string;
+  /** Vrai si la candidature peut être préparée de nouveau (ignorée, sans contact, en échec). */
+  retryable?: boolean;
 }
 
 export interface CompanySearch {
@@ -197,19 +199,35 @@ export async function annotateCompanies(userId: number, companies: Company[]): P
     [userId, sirens],
   );
   const prospectLabels: Record<string, string> = { todo: 'En préparation', no_contact: 'Aucun contact trouvé', error: 'Échec de la préparation' };
-  for (const p of prospects) if (prospectLabels[p.status]) status.set(p.siren, prospectLabels[p.status]);
+  const retry = new Set<string>();
+  for (const p of prospects) {
+    if (prospectLabels[p.status]) status.set(p.siren, prospectLabels[p.status]);
+    if (p.status === 'no_contact' || p.status === 'error') retry.add(p.siren);
+  }
   const [pending] = await pool.query<RowDataPacket[]>(
     'SELECT offer_id, status FROM pending_applications WHERE user_id = ? AND offer_id IN (?)',
     [userId, ids],
   );
   const pendingLabels: Record<string, string> = { pending: 'À valider', failed: 'À valider (échec d\'envoi)', dismissed: 'Ignorée', sent: 'Candidature envoyée' };
-  for (const p of pending) status.set(String(p.offer_id).slice(6), pendingLabels[p.status] ?? p.status);
+  for (const p of pending) {
+    const siren = String(p.offer_id).slice(6);
+    status.set(siren, pendingLabels[p.status] ?? p.status);
+    if (p.status === 'dismissed') retry.add(siren);
+    else retry.delete(siren);
+  }
   const [sent] = await pool.query<RowDataPacket[]>(
     'SELECT offer_id FROM applications WHERE user_id = ? AND offer_id IN (?)',
     [userId, ids],
   );
-  for (const a of sent) status.set(String(a.offer_id).slice(6), 'Candidature envoyée');
-  for (const c of companies) c.status = status.get(c.siren);
+  for (const a of sent) {
+    const siren = String(a.offer_id).slice(6);
+    status.set(siren, 'Candidature envoyée');
+    retry.delete(siren);
+  }
+  for (const c of companies) {
+    c.status = status.get(c.siren);
+    c.retryable = retry.has(c.siren);
+  }
 }
 
 // --- Préparation en tâche de fond ----------------------------------------------------
