@@ -63,13 +63,90 @@
       <button class="btn" type="submit">Mettre à jour le mot de passe</button>
     </form>
   </section>
-  <section class="card mb-0">
-    <h2 class="mb-3 text-lg font-semibold">Envoi des emails</h2>
-    <p class="hint mb-3">Envoie un email de test à <strong><%= currentUser.email %></strong> avec la configuration du serveur. En cas d'échec, la raison exacte s'affiche.</p>
-    <form method="post" action="/profile/test-email">
+  <section class="card mb-0 md:col-span-2" id="mailbox">
+    <h2 class="mb-1 text-lg font-semibold text-white">Boîte d'envoi des candidatures</h2>
+    <% if (currentUser.smtp_email && !mailboxBroken) { %>
+      <p class="mb-3 text-sm text-emerald-300">Vos candidatures partent de <strong><%= currentUser.smtp_email %></strong> (<%= currentUser.smtp_host %>:<%= currentUser.smtp_port %>). Les réponses arrivent directement dans cette boîte.</p>
+    <% } else if (mailboxBroken) { %>
+      <div class="alert-error">Le mot de passe enregistré pour <%= currentUser.smtp_email %> est illisible (clé du serveur changée) : saisissez-le de nouveau.</div>
+    <% } else { %>
+      <p class="hint mb-3">
+        Pour le moment, vos candidatures partent de l'adresse de l'app, à votre nom, et les réponses vous sont renvoyées.
+        Branchez votre propre boîte pour qu'elles partent vraiment de votre adresse : c'est plus crédible et vous les retrouvez dans vos envois.
+      </p>
+    <% } %>
+
+    <form method="post" action="/profile/mailbox" class="grid gap-4 md:grid-cols-2" autocomplete="off">
       <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-      <button class="btn btn-secondary" type="submit">Tester l'envoi d'email</button>
+      <label class="lbl">Messagerie
+        <select class="field" name="provider" id="mb-provider">
+          <% Object.entries(mailboxPresets).forEach(([k, p]) => { %>
+            <option value="<%= k %>" <%= mailboxProvider === k ? 'selected' : '' %>><%= p.label %></option>
+          <% }) %>
+          <option value="custom" <%= mailboxProvider === 'custom' ? 'selected' : '' %>>Autre (nom de domaine perso, o2switch, OVH…)</option>
+        </select>
+      </label>
+      <label class="lbl">Adresse d'envoi
+        <input class="field" type="email" name="smtp_email" id="mb-email" value="<%= currentUser.smtp_email ?? currentUser.email %>" maxlength="255" required>
+      </label>
+      <label class="lbl md:col-span-2">Mot de passe <span class="hint" id="mb-pass-hint"><%= currentUser.smtp_pass_enc && !mailboxBroken ? '(laisser vide pour garder l\'actuel)' : '' %></span>
+        <input class="field" type="password" name="smtp_pass" autocomplete="new-password" maxlength="200" <%= currentUser.smtp_pass_enc && !mailboxBroken ? '' : 'required' %>>
+      </label>
+      <% Object.entries(mailboxPresets).forEach(([k, p]) => { if (p.help) { %>
+        <p class="hint md:col-span-2 mb-help" data-provider="<%= k %>" hidden><%= p.help %></p>
+      <% } }) %>
+      <div class="md:col-span-2 grid gap-4 md:grid-cols-4" id="mb-custom" hidden>
+        <label class="lbl md:col-span-2">Serveur SMTP
+          <input class="field" type="text" name="smtp_host" placeholder="mail.mondomaine.fr" value="<%= mailboxProvider === 'custom' ? (currentUser.smtp_host ?? '') : '' %>" maxlength="253">
+        </label>
+        <label class="lbl">Port
+          <select class="field" name="smtp_port" id="mb-port">
+            <% [465, 587, 25, 2525].forEach((p) => { %><option value="<%= p %>" <%= (currentUser.smtp_port ?? 465) === p ? 'selected' : '' %>><%= p %></option><% }) %>
+          </select>
+        </label>
+        <label class="lbl">Sécurité
+          <select class="field" name="smtp_secure" id="mb-secure">
+            <option value="ssl" <%= currentUser.smtp_secure === 0 ? '' : 'selected' %>>SSL/TLS (465)</option>
+            <option value="starttls" <%= currentUser.smtp_secure === 0 ? 'selected' : '' %>>STARTTLS (587)</option>
+          </select>
+        </label>
+        <label class="lbl md:col-span-4">Identifiant <span class="hint">(si différent de l'adresse)</span>
+          <input class="field" type="text" name="smtp_user" value="<%= currentUser.smtp_user && currentUser.smtp_user !== currentUser.smtp_email ? currentUser.smtp_user : '' %>" maxlength="255">
+        </label>
+      </div>
+      <div class="md:col-span-2 flex flex-wrap items-center gap-2">
+        <button class="btn" type="submit">Vérifier et enregistrer</button>
+        <span class="hint">La connexion est testée avant l'enregistrement. Le mot de passe est stocké chiffré.</span>
+      </div>
     </form>
+
+    <div class="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
+      <form method="post" action="/profile/test-email">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="btn btn-sm btn-secondary" type="submit">Tester l'envoi d'email</button>
+      </form>
+      <% if (currentUser.smtp_email) { %>
+        <form method="post" action="/profile/mailbox/delete" onsubmit="return confirm('Retirer votre boîte d’envoi ? Vos candidatures partiront par l’adresse de l’app.')">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+          <button class="btn btn-sm btn-secondary" type="submit">Retirer ma boîte</button>
+        </form>
+      <% } %>
+    </div>
   </section>
+  <script>
+    (() => {
+      const provider = document.getElementById('mb-provider');
+      const custom = document.getElementById('mb-custom');
+      const port = document.getElementById('mb-port');
+      const secure = document.getElementById('mb-secure');
+      const update = () => {
+        custom.hidden = provider.value !== 'custom';
+        document.querySelectorAll('.mb-help').forEach((el) => (el.hidden = el.dataset.provider !== provider.value));
+      };
+      provider.addEventListener('change', update);
+      port.addEventListener('change', () => (secure.value = port.value === '465' ? 'ssl' : 'starttls'));
+      update();
+    })();
+  </script>
 </div>
 <%- include('partials/footer') %>

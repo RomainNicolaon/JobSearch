@@ -5,6 +5,7 @@ import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
 import { applyGender } from './gender';
+import { userSmtp } from './userMailbox';
 import { findContactForOffer, type ContactSource, type FoundContact } from './contactService';
 import { senderAddress, sendMail } from './mailer';
 
@@ -84,17 +85,35 @@ export async function sendApplication(user: UserRow, draft: ApplicationDraft): P
     );
   }
 
-  // Le SMTP (Gmail…) impose sa propre adresse d'expéditeur : on affiche le nom du
-  // candidat, les réponses vont chez lui (replyTo) et il reçoit une copie (bcc).
-  await sendMail({
-    to: draft.to,
-    from: { name: user.name, address: senderAddress() },
-    replyTo: user.email,
-    bcc: user.email,
-    subject: draft.subject,
-    text: draft.body,
-    attachments: [{ filename: user.cv_filename ?? 'cv.pdf', path: cvPath }],
-  });
+  const attachments = [{ filename: user.cv_filename ?? 'cv.pdf', path: cvPath }];
+  const own = userSmtp(user);
+  if (own) {
+    // Boîte personnelle : le mail part vraiment de l'adresse du candidat. Gmail
+    // range lui-même l'envoi dans « Messages envoyés » ; ailleurs, copie cachée.
+    await sendMail(
+      {
+        to: draft.to,
+        from: { name: user.name, address: user.smtp_email! },
+        bcc: own.host === 'smtp.gmail.com' ? undefined : user.smtp_email!,
+        subject: draft.subject,
+        text: draft.body,
+        attachments,
+      },
+      own,
+    );
+  } else {
+    // Serveur de l'app : il impose son adresse d'expéditeur. On affiche le nom du
+    // candidat, les réponses vont chez lui (replyTo) et il reçoit une copie (bcc).
+    await sendMail({
+      to: draft.to,
+      from: { name: user.name, address: senderAddress() },
+      replyTo: user.email,
+      bcc: user.email,
+      subject: draft.subject,
+      text: draft.body,
+      attachments,
+    });
+  }
 
   await pool.query(
     `INSERT INTO applications

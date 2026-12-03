@@ -2,12 +2,51 @@ import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 import { AppError } from '../types';
 
-const transporter = nodemailer.createTransport({
+/** Serveur SMTP : celui de l'app (.env) ou la boîte personnelle d'un utilisateur. */
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  /** Boîte personnelle (messages d'erreur adressés à l'utilisateur, pas à l'admin). */
+  personal?: boolean;
+}
+
+const appSmtp: SmtpConfig = {
   host: env.smtp.host,
   port: env.smtp.port,
   secure: env.smtp.secure,
-  auth: env.smtp.user ? { user: env.smtp.user, pass: env.smtp.pass } : undefined,
+  user: env.smtp.user,
+  pass: env.smtp.pass,
+};
+
+const appTransporter = nodemailer.createTransport({
+  host: appSmtp.host,
+  port: appSmtp.port,
+  secure: appSmtp.secure,
+  auth: appSmtp.user ? { user: appSmtp.user, pass: appSmtp.pass } : undefined,
 });
+
+function transportFor(cfg?: SmtpConfig) {
+  if (!cfg) return appTransporter;
+  return nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    requireTLS: !cfg.secure,
+    auth: { user: cfg.user, pass: cfg.pass },
+    connectionTimeout: 15_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
+  });
+}
+
+function assertAppSmtp(cfg?: SmtpConfig): void {
+  if (!cfg && (!env.smtp.user || !env.smtp.pass)) {
+    throw new AppError("Envoi d'email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.");
+  }
+}
 
 export interface MailOptions {
   to: string;
@@ -21,28 +60,36 @@ export interface MailOptions {
   attachments?: { filename: string; path: string }[];
 }
 
-export async function sendMail(opts: MailOptions): Promise<void> {
-  if (!env.smtp.user || !env.smtp.pass) {
-    throw new AppError('Envoi d\'email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.');
-  }
+/** Envoie un email, par le serveur de l'app ou par la boîte personnelle donnée. */
+export async function sendMail(opts: MailOptions, cfg?: SmtpConfig): Promise<void> {
+  assertAppSmtp(cfg);
+  const transporter = transportFor(cfg);
   try {
     await transporter.sendMail({ ...opts, from: opts.from ?? env.smtp.from });
   } catch (err) {
-    console.error(`[mailer] échec d'envoi à ${opts.to} via ${env.smtp.host}:${env.smtp.port} :`, err);
-    throw new AppError(explainSmtpError(err));
+    const c = cfg ?? appSmtp;
+    console.error(`[mailer] échec d'envoi à ${opts.to} via ${c.host}:${c.port} :`, err);
+    throw new AppError(explainSmtpError(err, cfg));
+  } finally {
+    if (cfg) transporter.close();
   }
 }
 
 /** Message lisible pour une erreur SMTP (nodemailer), avec le détail technique. */
-export function explainSmtpError(err: unknown): string {
+export function explainSmtpError(err: unknown, cfg?: SmtpConfig): string {
   const e = err as { code?: string; responseCode?: number; response?: string; message?: string };
   const detail = (e.response || e.message || String(err)).slice(0, 200);
-  const where = `${env.smtp.host}:${env.smtp.port}`;
+  const c = cfg ?? appSmtp;
+  const where = `${c.host}:${c.port}`;
   if (e.code === 'EAUTH' || e.responseCode === 535) {
-    return `Le serveur d'envoi (${where}) refuse l'identifiant ou le mot de passe : vérifiez SMTP_USER et SMTP_PASS dans le .env du serveur. (${detail})`;
+    return cfg?.personal
+      ? `Votre messagerie (${where}) refuse l'identifiant ou le mot de passe. Pour Gmail ou Yahoo, il faut un « mot de passe d'application », pas votre mot de passe habituel. (${detail})`
+      : `Le serveur d'envoi (${where}) refuse l'identifiant ou le mot de passe : vérifiez SMTP_USER et SMTP_PASS dans le .env du serveur. (${detail})`;
   }
   if (['ECONNREFUSED', 'ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'EDNS', 'ENOTFOUND'].includes(e.code ?? '')) {
-    return `Impossible de joindre le serveur d'envoi ${where} : vérifiez SMTP_HOST, SMTP_PORT et SMTP_SECURE (465 = true, 587 = false). (${detail})`;
+    return cfg?.personal
+      ? `Impossible de joindre votre serveur d'envoi ${where} : vérifiez le serveur, le port et la sécurité (465 = SSL, 587 = STARTTLS). (${detail})`
+      : `Impossible de joindre le serveur d'envoi ${where} : vérifiez SMTP_HOST, SMTP_PORT et SMTP_SECURE (465 = true, 587 = false). (${detail})`;
   }
   if (e.responseCode && e.responseCode >= 500) {
     return `Le serveur d'envoi a refusé le message (adresse destinataire ou expéditeur, pièce jointe…) : ${detail}`;
@@ -51,15 +98,17 @@ export function explainSmtpError(err: unknown): string {
 }
 
 /** Vérifie la connexion et l'identification SMTP, sans rien envoyer. */
-export async function verifySmtp(): Promise<void> {
-  if (!env.smtp.user || !env.smtp.pass) {
-    throw new AppError('Envoi d’email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.');
-  }
+export async function verifySmtp(cfg?: SmtpConfig): Promise<void> {
+  assertAppSmtp(cfg);
+  const transporter = transportFor(cfg);
   try {
     await transporter.verify();
   } catch (err) {
-    console.error(`[mailer] vérification SMTP en échec (${env.smtp.host}:${env.smtp.port}) :`, err);
-    throw new AppError(explainSmtpError(err));
+    const c = cfg ?? appSmtp;
+    console.error(`[mailer] vérification SMTP en échec (${c.host}:${c.port}) :`, err);
+    throw new AppError(explainSmtpError(err, cfg));
+  } finally {
+    if (cfg) transporter.close();
   }
 }
 

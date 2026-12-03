@@ -22,6 +22,13 @@ export interface UserRow extends RowDataPacket {
   cover_letter_template: string | null;
   spontaneous_letter_template: string | null;
   gender: 'M' | 'F' | null;
+  /** Boîte d'envoi personnelle (mot de passe chiffré, voir userMailbox.ts). */
+  smtp_email: string | null;
+  smtp_host: string | null;
+  smtp_port: number | null;
+  smtp_secure: number | null;
+  smtp_user: string | null;
+  smtp_pass_enc: string | null;
   is_admin: number;
   created_at: Date;
 }

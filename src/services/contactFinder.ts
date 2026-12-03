@@ -89,7 +89,7 @@ function isPrivateIp(ip: string): boolean {
   return v6 === '::1' || v6.startsWith('fc') || v6.startsWith('fd') || v6.startsWith('fe80') || v6.startsWith('::ffff:127.');
 }
 
-async function hostIsPublic(host: string): Promise<boolean> {
+export async function hostIsPublic(host: string): Promise<boolean> {
   try {
     const addrs = await dns.lookup(host, { all: true });
     return addrs.length > 0 && addrs.every((a) => !isPrivateIp(a.address));
