@@ -37,12 +37,14 @@ router.post('/', async (req, res) => {
   const name = String(req.body.name || '').trim();
   const template = String(req.body.cover_letter_template || '').trim() || null;
   const spontaneous = String(req.body.spontaneous_letter_template || '').trim() || null;
+  const gender = req.body.gender === 'M' || req.body.gender === 'F' ? req.body.gender : null;
   if (!name || name.length > 100) {
     setFlash(req, 'error', 'Le nom est requis (100 caractères max).');
     return res.redirect('/profile');
   }
-  await pool.query('UPDATE users SET name = ?, cover_letter_template = ?, spontaneous_letter_template = ? WHERE id = ?', [
+  await pool.query('UPDATE users SET name = ?, gender = ?, cover_letter_template = ?, spontaneous_letter_template = ? WHERE id = ?', [
     name,
+    gender,
     template,
     spontaneous,
     req.session.userId,

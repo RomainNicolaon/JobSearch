@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
+import { applyGender } from './gender';
 import { findContactForOffer, type ContactSource, type FoundContact } from './contactService';
 import { senderAddress, sendMail } from './mailer';
 
@@ -24,13 +25,14 @@ export function buildDraft(user: UserRow, offer: FtOffer, contact: FoundContact 
   const template = offer.spontaneous
     ? user.spontaneous_letter_template || DEFAULT_SPONTANEOUS_LETTER
     : user.cover_letter_template || DEFAULT_COVER_LETTER;
-  const body = renderCoverLetter(template, {
+  const filled = renderCoverLetter(template, {
     poste: offer.intitule,
     entreprise: offer.entreprise?.nom ?? 'votre entreprise',
     nom: user.name,
     contact: contactName,
     salutation: contactName ? `Bonjour ${contactName},` : 'Madame, Monsieur,',
   });
+  const body = applyGender(filled, user.gender);
   const subject = offer.spontaneous
     ? `Candidature spontanée — ${offer.intitule}`
     : `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`;
