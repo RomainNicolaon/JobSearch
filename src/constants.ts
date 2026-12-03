@@ -21,6 +21,17 @@ export const APPLICATION_STATUSES: Record<string, string> = {
   acceptee: 'Acceptée',
 };
 
+export const DEFAULT_SPONTANEOUS_LETTER = `{{salutation}}
+
+Je me permets de vous adresser ma candidature spontanée pour un poste de {{poste}} au sein de {{entreprise}}.
+
+Votre activité correspond au domaine dans lequel je souhaite évoluer, et je serais heureux(se) de mettre mes compétences au service de votre équipe, que ce soit pour un besoin actuel ou à venir.
+
+Vous trouverez ci-joint mon CV. Je reste à votre disposition pour échanger lors d'un entretien.
+
+Cordialement,
+{{nom}}`;
+
 export const DEFAULT_COVER_LETTER = `{{salutation}}
 
 Je me permets de vous adresser ma candidature au poste de {{poste}} au sein de {{entreprise}}.

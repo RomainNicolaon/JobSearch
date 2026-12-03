@@ -3,6 +3,7 @@ import { pool } from '../config/db';
 import { env } from '../config/env';
 import type { FtOffer, SavedSearchRow, UserRow } from '../types';
 import { queueOffer } from './applyService';
+import { processProspects } from './prospectService';
 import { searchOffers } from './franceTravail';
 import { criteriaOf, toApiParams } from './searchCriteria';
 import { renderEmail, sendMail } from './mailer';
@@ -207,5 +208,11 @@ async function runAlertsLocked(): Promise<void> {
       console.error(`[alerts] envoi de l'email récapitulatif à ${email} en échec :`, err);
     }
   }
+  // Candidatures spontanées restées en attente (serveur web redémarré, etc.).
+  const prepared = await processProspects().catch((err) => {
+    console.error('[alerts] préparation des candidatures spontanées en échec :', err);
+    return 0;
+  });
+  if (prepared > 0) console.log(`[alerts] ${prepared} candidature(s) spontanée(s) traitée(s)`);
   console.log('[alerts] terminé.');
 }

@@ -14,6 +14,7 @@ import authRoutes from './routes/auth';
 import notificationsRoutes from './routes/notifications';
 import offersRoutes from './routes/offers';
 import profileRoutes from './routes/profile';
+import prospectsRoutes from './routes/prospects';
 import queueRoutes from './routes/queue';
 import searchesRoutes from './routes/searches';
 import suggestRoutes from './routes/suggest';
@@ -89,6 +90,7 @@ app.use('/applications', requireAuth, applicationsRoutes);
 app.use('/searches', requireAuth, searchesRoutes);
 app.use('/notifications', requireAuth, notificationsRoutes);
 app.use('/queue', requireAuth, queueRoutes);
+app.use('/prospects', requireAuth, prospectsRoutes);
 app.use('/api/suggest', requireAuth, suggestRoutes);
 app.use('/admin', requireAuth, requireAdmin, adminRoutes);
 

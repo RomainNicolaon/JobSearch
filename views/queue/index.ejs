@@ -26,7 +26,7 @@
 <% items.forEach((i) => { %>
   <div class="card<%= i.status === 'failed' ? ' border-l-4 border-l-rose-500' : '' %>">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-semibold"><a href="/offers/<%= i.offer_id %>"><%= i.offer_title %></a></h3>
+      <h3 class="font-semibold"><% if (i.offer_id.startsWith('spont-')) { %><a href="<%= i.offer_url %>" target="_blank" rel="noopener noreferrer"><%= i.company %></a> <span class="badge-status status-entretien">Candidature spontanée</span><% } else { %><a href="/offers/<%= i.offer_id %>"><%= i.offer_title %></a><% } %></h3>
       <% if (i.status === 'failed') { %><span class="badge-status status-refusee">Échec</span><% } %>
     </div>
     <p class="meta">

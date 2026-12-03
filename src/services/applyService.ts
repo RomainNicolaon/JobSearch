@@ -1,7 +1,7 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { pool } from '../config/db';
 import { env } from '../config/env';
-import { DEFAULT_COVER_LETTER } from '../constants';
+import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
 import { findContactForOffer, type ContactSource, type FoundContact } from './contactService';
@@ -14,20 +14,27 @@ export function renderCoverLetter(template: string, vars: Record<string, string>
 
 /** URL externe de candidature/consultation de l'offre, si disponible. */
 export function offerUrl(offer: FtOffer): string | null {
+  if (offer.spontaneous && offer.siren) return `https://annuaire-entreprises.data.gouv.fr/entreprise/${offer.siren}`;
   return offer.origineOffre?.urlOrigine ?? offer.contact?.urlPostulation ?? null;
 }
 
 /** Objet et corps de l'email de candidature, prêts à être relus. */
 export function buildDraft(user: UserRow, offer: FtOffer, contact: FoundContact | null): { subject: string; body: string } {
   const contactName = contact?.name ?? '';
-  const body = renderCoverLetter(user.cover_letter_template || DEFAULT_COVER_LETTER, {
+  const template = offer.spontaneous
+    ? user.spontaneous_letter_template || DEFAULT_SPONTANEOUS_LETTER
+    : user.cover_letter_template || DEFAULT_COVER_LETTER;
+  const body = renderCoverLetter(template, {
     poste: offer.intitule,
     entreprise: offer.entreprise?.nom ?? 'votre entreprise',
     nom: user.name,
     contact: contactName,
     salutation: contactName ? `Bonjour ${contactName},` : 'Madame, Monsieur,',
   });
-  return { subject: `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`, body };
+  const subject = offer.spontaneous
+    ? `Candidature spontanée — ${offer.intitule}`
+    : `Candidature au poste de ${offer.intitule} (offre n°${offer.id})`;
+  return { subject, body };
 }
 
 /** Candidatures envoyées par email aujourd'hui par cet utilisateur. */

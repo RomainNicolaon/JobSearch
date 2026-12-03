@@ -3,7 +3,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import multer from 'multer';
 import { pool } from '../config/db';
-import { DEFAULT_COVER_LETTER } from '../constants';
+import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, UserRow } from '../types';
 import { env } from '../config/env';
 import { rejectCsrf, verifyCsrf } from '../middleware/security';
@@ -26,19 +26,25 @@ const upload = multer({
 });
 
 router.get('/', (_req, res) => {
-  res.render('profile', { title: 'Mon profil', defaultTemplate: DEFAULT_COVER_LETTER });
+  res.render('profile', {
+    title: 'Mon profil',
+    defaultTemplate: DEFAULT_COVER_LETTER,
+    defaultSpontaneous: DEFAULT_SPONTANEOUS_LETTER,
+  });
 });
 
 router.post('/', async (req, res) => {
   const name = String(req.body.name || '').trim();
   const template = String(req.body.cover_letter_template || '').trim() || null;
+  const spontaneous = String(req.body.spontaneous_letter_template || '').trim() || null;
   if (!name || name.length > 100) {
     setFlash(req, 'error', 'Le nom est requis (100 caractères max).');
     return res.redirect('/profile');
   }
-  await pool.query('UPDATE users SET name = ?, cover_letter_template = ? WHERE id = ?', [
+  await pool.query('UPDATE users SET name = ?, cover_letter_template = ?, spontaneous_letter_template = ? WHERE id = ?', [
     name,
     template,
+    spontaneous,
     req.session.userId,
   ]);
   setFlash(req, 'success', 'Profil mis à jour.');

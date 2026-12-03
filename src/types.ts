@@ -20,6 +20,7 @@ export interface UserRow extends RowDataPacket {
   cv_path: string | null;
   cv_filename: string | null;
   cover_letter_template: string | null;
+  spontaneous_letter_template: string | null;
   is_admin: number;
   created_at: Date;
 }
@@ -101,6 +102,11 @@ export interface FtOffer {
   id: string;
   intitule: string;
   romeCode?: string;
+  codeNAF?: string;
+  secteurActiviteLibelle?: string;
+  /** Candidature spontanée (prospection) : pas d'offre, entreprise identifiée par son SIREN. */
+  spontaneous?: boolean;
+  siren?: string;
   description?: string;
   dateCreation?: string;
   entreprise?: { nom?: string; url?: string };

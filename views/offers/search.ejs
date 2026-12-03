@@ -116,6 +116,9 @@
       <button class="btn btn-secondary" type="submit">Sauvegarder + alertes</button>
     </form>
   </div>
+  <% if (c.keywords) { %>
+    <p class="hint mb-4">Envie d'aller plus loin ? <a href="/prospects?<%= queryString %>">Voir les entreprises de ces secteurs, même sans offre publiée</a>, et leur envoyer une candidature spontanée.</p>
+  <% } %>
   <% if (results.offers.length === 0) { %>
     <p class="text-slate-400">Aucune offre sur cette page.</p>
   <% } %>

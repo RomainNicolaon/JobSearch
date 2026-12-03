@@ -18,7 +18,7 @@
 <% applications.forEach((a) => { %>
   <div class="card">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-semibold"><a href="/offers/<%= a.offer_id %>"><%= a.offer_title %></a></h3>
+      <h3 class="font-semibold"><% if (a.offer_id.startsWith('spont-')) { %><%= a.offer_title %> <span class="text-sm font-normal text-slate-400">— candidature spontanée</span><% } else { %><a href="/offers/<%= a.offer_id %>"><%= a.offer_title %></a><% } %></h3>
       <span class="badge-status status-<%= a.status %>"><%= statuses[a.status] %></span>
     </div>
     <p class="meta">

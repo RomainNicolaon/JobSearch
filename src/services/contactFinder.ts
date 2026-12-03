@@ -166,14 +166,15 @@ interface CompanyInfo {
 
 const ROLE_PRIORITY = /(president|gerant|directeur general|dirigeant)/;
 
-async function lookupRegistry(name: string, postalCode?: string): Promise<CompanyInfo> {
+async function lookupRegistry(name: string, postalCode?: string, siren?: string): Promise<CompanyInfo> {
   // « EDITION DE LOGICIELS (EDILOGIC) » : le sigle entre parenthèses est aussi un nom.
   const inParens = [...name.matchAll(/\(([^)]+)\)/g)].map((m) => m[1].trim());
   const baseName = name.replace(/\([^)]*\)/g, ' ').trim();
   name = baseName || name;
   const empty: CompanyInfo = { siren: null, names: [name, ...inParens], city: null, dirigeants: [], large: false };
   try {
-    const qs = new URLSearchParams({ q: name, per_page: '5' });
+    // SIREN connu (prospection) : recherche exacte, sinon par nom.
+    const qs = new URLSearchParams({ q: siren ?? name, per_page: '5' });
     const res = await fetch(`https://recherche-entreprises.api.gouv.fr/search?${qs.toString()}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
@@ -454,7 +455,7 @@ export async function findFreeContact(offer: FtOffer, category: ContactCategory)
   if (!name) return { domain: null, contact: null };
 
   const deadline = Date.now() + LOOKUP_BUDGET_MS;
-  const info = await lookupRegistry(name, offer.lieuTravail?.codePostal);
+  const info = await lookupRegistry(name, offer.lieuTravail?.codePostal, offer.siren);
   const site = await findSite(offer, info, deadline);
   if (!site) return { domain: null, contact: null };
 
