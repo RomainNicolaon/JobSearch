@@ -88,7 +88,7 @@ export async function sendApplication(user: UserRow, draft: ApplicationDraft): P
   // candidat, les réponses vont chez lui (replyTo) et il reçoit une copie (bcc).
   await sendMail({
     to: draft.to,
-    from: { name: `${user.name} (via JobSearch)`, address: senderAddress() },
+    from: { name: user.name, address: senderAddress() },
     replyTo: user.email,
     bcc: user.email,
     subject: draft.subject,
