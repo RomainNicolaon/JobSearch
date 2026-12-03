@@ -63,5 +63,13 @@
       <button class="btn" type="submit">Mettre à jour le mot de passe</button>
     </form>
   </section>
+  <section class="card mb-0">
+    <h2 class="mb-3 text-lg font-semibold">Envoi des emails</h2>
+    <p class="hint mb-3">Envoie un email de test à <strong><%= currentUser.email %></strong> avec la configuration du serveur. En cas d'échec, la raison exacte s'affiche.</p>
+    <form method="post" action="/profile/test-email">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <button class="btn btn-secondary" type="submit">Tester l'envoi d'email</button>
+    </form>
+  </section>
 </div>
 <%- include('partials/footer') %>

@@ -217,7 +217,8 @@ export async function sendPending(
       body,
     });
   } catch (err) {
-    const message = err instanceof AppError ? err.message : "L'email n'a pas pu être envoyé.";
+    if (!(err instanceof AppError)) console.error(`[apply] envoi de la candidature ${item.id} en échec :`, err);
+    const message = err instanceof AppError ? err.message : `L'email n'a pas pu être envoyé : ${String((err as Error)?.message ?? err).slice(0, 200)}`;
     // Doublon ou limite du jour : la candidature reste en attente, sans être marquée en échec.
     const transient = err instanceof AppError && /Limite de|déjà postulé/.test(message);
     if (!transient) {

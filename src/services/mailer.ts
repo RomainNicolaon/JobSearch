@@ -25,7 +25,42 @@ export async function sendMail(opts: MailOptions): Promise<void> {
   if (!env.smtp.user || !env.smtp.pass) {
     throw new AppError('Envoi d\'email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.');
   }
-  await transporter.sendMail({ ...opts, from: opts.from ?? env.smtp.from });
+  try {
+    await transporter.sendMail({ ...opts, from: opts.from ?? env.smtp.from });
+  } catch (err) {
+    console.error(`[mailer] échec d'envoi à ${opts.to} via ${env.smtp.host}:${env.smtp.port} :`, err);
+    throw new AppError(explainSmtpError(err));
+  }
+}
+
+/** Message lisible pour une erreur SMTP (nodemailer), avec le détail technique. */
+export function explainSmtpError(err: unknown): string {
+  const e = err as { code?: string; responseCode?: number; response?: string; message?: string };
+  const detail = (e.response || e.message || String(err)).slice(0, 200);
+  const where = `${env.smtp.host}:${env.smtp.port}`;
+  if (e.code === 'EAUTH' || e.responseCode === 535) {
+    return `Le serveur d'envoi (${where}) refuse l'identifiant ou le mot de passe : vérifiez SMTP_USER et SMTP_PASS dans le .env du serveur. (${detail})`;
+  }
+  if (['ECONNREFUSED', 'ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'EDNS', 'ENOTFOUND'].includes(e.code ?? '')) {
+    return `Impossible de joindre le serveur d'envoi ${where} : vérifiez SMTP_HOST, SMTP_PORT et SMTP_SECURE (465 = true, 587 = false). (${detail})`;
+  }
+  if (e.responseCode && e.responseCode >= 500) {
+    return `Le serveur d'envoi a refusé le message (adresse destinataire ou expéditeur, pièce jointe…) : ${detail}`;
+  }
+  return `L'email n'a pas pu être envoyé : ${detail}`;
+}
+
+/** Vérifie la connexion et l'identification SMTP, sans rien envoyer. */
+export async function verifySmtp(): Promise<void> {
+  if (!env.smtp.user || !env.smtp.pass) {
+    throw new AppError('Envoi d’email non configuré : renseignez SMTP_USER et SMTP_PASS dans le fichier .env.');
+  }
+  try {
+    await transporter.verify();
+  } catch (err) {
+    console.error(`[mailer] vérification SMTP en échec (${env.smtp.host}:${env.smtp.port}) :`, err);
+    throw new AppError(explainSmtpError(err));
+  }
 }
 
 /** Adresse email nue de l'expéditeur configuré (MAIL_FROM peut être « Nom <adresse> »). */

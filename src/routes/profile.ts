@@ -6,7 +6,8 @@ import { pool } from '../config/db';
 import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, UserRow } from '../types';
 import { env } from '../config/env';
-import { rejectCsrf, verifyCsrf } from '../middleware/security';
+import { hit, rejectCsrf, verifyCsrf } from '../middleware/security';
+import { sendMail, verifySmtp } from '../services/mailer';
 import { cvFilePath, removeCvFile, setFlash } from '../utils';
 
 const router = Router();
@@ -54,6 +55,29 @@ router.post('/', async (req, res) => {
 });
 
 /** Change le mot de passe d'un utilisateur connecté. */
+/** Envoie un email de test à l'utilisateur pour diagnostiquer la configuration SMTP. */
+router.post('/test-email', async (req, res) => {
+  const user = res.locals.currentUser as UserRow;
+  if (!hit(`test-email:${user.id}`, 5, 15 * 60_000)) {
+    setFlash(req, 'error', 'Trop de tests d’envoi : réessayez dans quelques minutes.');
+    return res.redirect('/profile');
+  }
+  try {
+    await verifySmtp();
+    await sendMail({
+      to: user.email,
+      subject: 'JobSearch — test d’envoi',
+      text: `Bonjour ${user.name},
+
+Si vous lisez ce message, l'envoi d'emails fonctionne (serveur ${env.smtp.host}:${env.smtp.port}).`,
+    });
+    setFlash(req, 'success', `Email de test envoyé à ${user.email} via ${env.smtp.host}:${env.smtp.port}. Vérifiez votre boîte (et les spams).`);
+  } catch (err) {
+    setFlash(req, 'error', err instanceof AppError ? err.message : `Échec du test : ${String(err)}`);
+  }
+  res.redirect('/profile');
+});
+
 router.post('/password', async (req, res) => {
   const current = String(req.body.current_password || '');
   const next = String(req.body.new_password || '');
