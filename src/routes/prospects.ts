@@ -5,11 +5,15 @@ import {
   DEFAULT_SIZES,
   defaultActivities,
   deriveActivities,
+  NAF_SECTIONS,
+  PROSPECT_SCOPES,
   PROSPECT_PAGE_SIZE,
   searchCompanies,
   SIZE_GROUPS,
   startProspectWorker,
   type Activity,
+  type ProspectScope,
+  type SectorFilter,
   type CompanySearch,
 } from '../services/prospectService';
 import { pool } from '../config/db';
@@ -31,26 +35,44 @@ router.get('/', async (req, res) => {
   const criteriaQs = toQueryString(criteria);
   const page = Math.max(0, Math.min(Number(q.page ?? 0) || 0, 399));
   const sizes = q.sized ? list(q.size).filter((s) => s in SIZE_GROUPS) : DEFAULT_SIZES;
+  const scope: ProspectScope = String(q.scope ?? '') in PROSPECT_SCOPES ? (String(q.scope) as ProspectScope) : 'metier';
+  const sections = list(q.section).filter((s) => s in NAF_SECTIONS);
 
   let activities: Activity[] = [];
   let selected: string[] = [];
   let result: CompanySearch | null = null;
   let error: string | null = null;
+  let notice: string | null = null;
 
   if (!criteria.keywords) {
-    error = 'Indiquez d\'abord un métier dans la recherche d\'offres : il sert à trouver les secteurs qui recrutent.';
+    error = 'Indiquez d\'abord un métier dans la recherche d\'offres : il sert à trouver les secteurs qui recrutent et à remplir la lettre.';
   } else {
     try {
-      activities = await deriveActivities(criteria);
+      // Les secteurs du métier restent proposés quel que soit le mode, pour pouvoir y revenir.
+      activities = await deriveActivities(criteria).catch((err) => {
+        if (scope === 'metier') throw err;
+        return [];
+      });
       const known = new Set(activities.map((a) => a.code));
       const chosen = list(q.naf).filter((c) => /^[0-9]{2}\.[0-9]{2}[A-Z]$/.test(c));
       selected = q.sized ? chosen : defaultActivities(activities);
       // Un code passé dans l'URL mais absent des offres du moment reste proposé.
       for (const c of chosen) if (!known.has(c)) activities.push({ code: c, label: c, count: 0 });
-      if (activities.length === 0) {
-        error = 'Pas assez d\'offres pour ce métier et cette zone pour en déduire des secteurs. Élargissez la recherche.';
-      } else if (selected.length > 0) {
-        result = await searchCompanies(selected, criteria, sizes, page);
+
+      let sector: SectorFilter | null = null;
+      if (scope === 'metier') {
+        if (activities.length === 0) {
+          error = 'Pas assez d\'offres pour ce métier et cette zone pour en déduire des secteurs. Choisissez « Grands secteurs » ou « Tous les secteurs ».';
+        } else if (selected.length > 0) sector = { naf: selected };
+        else notice = 'Cochez au moins un secteur.';
+      } else if (scope === 'sections') {
+        if (sections.length > 0) sector = { sections };
+        else notice = 'Cochez au moins un grand secteur.';
+      } else {
+        sector = {};
+      }
+      if (sector) {
+        result = await searchCompanies(sector, criteria, sizes, page);
         await annotateCompanies(req.session.userId!, result.companies);
       }
     } catch (err) {
@@ -64,7 +86,9 @@ router.get('/', async (req, res) => {
 
   const pageQs = new URLSearchParams(criteriaQs);
   pageQs.set('sized', '1');
+  pageQs.set('scope', scope);
   for (const c of selected) pageQs.append('naf', c);
+  for (const s of sections) pageQs.append('section', s);
   for (const s of sizes) pageQs.append('size', s);
   const makeUrl = (p: number) => `/prospects?${pageQs.toString()}&page=${p}`;
 
@@ -72,8 +96,12 @@ router.get('/', async (req, res) => {
     title: 'Entreprises à prospecter',
     criteria,
     criteriaQs,
+    prospectScope: scope,
+    scopes: PROSPECT_SCOPES,
     activities,
     selected,
+    nafSections: NAF_SECTIONS,
+    sections,
     sizes,
     sizeGroups: SIZE_GROUPS,
     result,
@@ -83,6 +111,7 @@ router.get('/', async (req, res) => {
     nextUrl: result && page + 1 < result.totalPages ? makeUrl(page + 1) : null,
     backUrl: makeUrl(page),
     error,
+    notice,
   });
 });
 

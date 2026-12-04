@@ -65,6 +65,47 @@ export const SIZE_GROUPS: Record<string, { label: string; codes: string[] }> = {
 };
 export const DEFAULT_SIZES = ['tpe', 'pe', 'me'];
 
+/**
+ * Portée de la recherche : les secteurs qui publient des offres pour ce métier,
+ * de grands secteurs choisis (un développeur ou un comptable travaille aussi
+ * dans une assurance, une banque, une industrie…), ou tous les secteurs.
+ */
+export type ProspectScope = 'metier' | 'sections' | 'tous';
+export const PROSPECT_SCOPES: Record<ProspectScope, string> = {
+  metier: 'Secteurs qui recrutent ce métier',
+  sections: 'Grands secteurs au choix',
+  tous: 'Tous les secteurs',
+};
+
+/** Sections de la nomenclature NAF (filtre section_activite_principale). */
+export const NAF_SECTIONS: Record<string, string> = {
+  A: 'Agriculture, sylviculture, pêche',
+  B: 'Industries extractives',
+  C: 'Industrie manufacturière',
+  D: 'Énergie (électricité, gaz)',
+  E: 'Eau, déchets, dépollution',
+  F: 'Construction, BTP',
+  G: 'Commerce, réparation auto',
+  H: 'Transports, logistique',
+  I: 'Hôtellerie, restauration',
+  J: 'Information, communication, informatique',
+  K: 'Banque, finance, assurance',
+  L: 'Immobilier',
+  M: 'Conseil, ingénierie, activités techniques',
+  N: 'Services administratifs et de soutien',
+  O: 'Administration publique',
+  P: 'Enseignement',
+  Q: 'Santé, action sociale',
+  R: 'Arts, spectacles, loisirs',
+  S: 'Associations, autres services',
+};
+
+/** Filtre de secteur d'une recherche d'entreprises (aucun = tous les secteurs). */
+export interface SectorFilter {
+  naf?: string[];
+  sections?: string[];
+}
+
 const EFFECTIF_LABELS: Record<string, string> = {
   '01': '1 ou 2 salariés', '02': '3 à 5 salariés', '03': '6 à 9 salariés', '11': '10 à 19 salariés',
   '12': '20 à 49 salariés', '21': '50 à 99 salariés', '22': '100 à 199 salariés', '31': '200 à 249 salariés',
@@ -76,6 +117,8 @@ export interface Company {
   siren: string;
   name: string;
   naf: string | null;
+  /** Grand secteur (section NAF), en clair. */
+  sector: string | null;
   effectif: string | null;
   address: string | null;
   city: string | null;
@@ -142,17 +185,18 @@ export async function communesAround(code: string, radius: number): Promise<stri
 
 /** Entreprises actives des secteurs choisis, dans la zone des critères. */
 export async function searchCompanies(
-  naf: string[],
+  sector: SectorFilter,
   criteria: SearchCriteria,
   sizes: string[],
   page: number,
 ): Promise<CompanySearch> {
   const qs = new URLSearchParams({
-    activite_principale: naf.join(','),
     etat_administratif: 'A',
     per_page: String(PROSPECT_PAGE_SIZE),
     page: String(page + 1),
   });
+  if (sector.naf?.length) qs.set('activite_principale', sector.naf.join(','));
+  else if (sector.sections?.length) qs.set('section_activite_principale', sector.sections.join(','));
   const effectifs = sizes.flatMap((s) => SIZE_GROUPS[s]?.codes ?? []);
   if (effectifs.length) qs.set('tranche_effectif_salarie', effectifs.join(','));
 
@@ -179,6 +223,7 @@ export async function searchCompanies(
       siren: r.siren,
       name: r.nom_complet ?? r.nom_raison_sociale ?? r.siren,
       naf: r.activite_principale ?? null,
+      sector: NAF_SECTIONS[r.section_activite_principale] ?? null,
       effectif: EFFECTIF_LABELS[r.tranche_effectif_salarie] ?? null,
       address: place.adresse ?? null,
       city: place.libelle_commune ?? null,

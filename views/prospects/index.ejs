@@ -2,24 +2,47 @@
 <p class="mb-3"><a href="/offers?<%= criteriaQs %>">&larr; Retour aux offres</a></p>
 <h1 class="mb-1 text-2xl font-bold text-white">Entreprises à prospecter</h1>
 <p class="meta mb-5">
-  Entreprises actives des secteurs qui recrutent<% if (criteria.keywords) { %> des « <%= criteria.keywords %> »<% } %><% if (criteria.lieuLabel) { %>, <%= criteria.lieuLabel %><% if (criteria.lieuType === 'commune') { %> + <%= criteria.distance ?? 10 %> km<% } %><% } %>,
-  qu'elles aient publié une offre ou non. Source : registre officiel des entreprises.
+  Entreprises actives<% if (criteria.lieuLabel) { %> autour de <%= criteria.lieuLabel %><% if (criteria.lieuType === 'commune') { %> + <%= criteria.distance ?? 10 %> km<% } %><% } %>,
+  qu'elles aient publié une offre ou non, pour une candidature spontanée<% if (criteria.keywords) { %> de « <%= criteria.keywords %> »<% } %>. Source : registre officiel des entreprises.
 </p>
 
 <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
 
-<% if (activities.length > 0) { %>
+<% if (criteria.keywords) { %>
   <form method="get" action="/prospects" class="card">
     <% new URLSearchParams(criteriaQs).forEach((value, key) => { %>
       <input type="hidden" name="<%= key %>" value="<%= value %>">
     <% }) %>
     <input type="hidden" name="sized" value="1">
-    <p class="mb-2 text-sm font-medium text-slate-300">Secteurs d'activité <span class="hint">(déduits des offres publiées pour ce métier)</span></p>
+
+    <p class="mb-2 text-sm font-medium text-slate-300">Où chercher</p>
     <div class="mb-4 flex flex-wrap gap-2">
-      <% activities.forEach((a) => { %>
-        <label class="chip"><input type="checkbox" name="naf" value="<%= a.code %>" <%= selected.includes(a.code) ? 'checked' : '' %>><%= a.label %><% if (a.count) { %> <span class="text-xs text-slate-500"><%= a.count %> offre(s)</span><% } %></label>
+      <% Object.entries(scopes).forEach(([code, label]) => { %>
+        <label class="chip"><input type="radio" name="scope" value="<%= code %>" <%= prospectScope === code ? 'checked' : '' %>><%= label %></label>
       <% }) %>
     </div>
+
+    <div data-scope="metier" <%= prospectScope === 'metier' ? '' : 'hidden' %>>
+      <p class="mb-2 text-sm font-medium text-slate-300">Secteurs d'activité <span class="hint">(déduits des offres publiées pour ce métier)</span></p>
+      <div class="mb-4 flex flex-wrap gap-2">
+        <% activities.forEach((a) => { %>
+          <label class="chip"><input type="checkbox" name="naf" value="<%= a.code %>" <%= selected.includes(a.code) ? 'checked' : '' %>><%= a.label %><% if (a.count) { %> <span class="text-xs text-slate-500"><%= a.count %> offre(s)</span><% } %></label>
+        <% }) %>
+        <% if (activities.length === 0) { %><p class="hint">Aucun secteur déduit des offres du moment : essayez un autre mode.</p><% } %>
+      </div>
+    </div>
+
+    <div data-scope="sections" <%= prospectScope === 'sections' ? '' : 'hidden' %>>
+      <p class="mb-2 text-sm font-medium text-slate-300">Grands secteurs <span class="hint">(un développeur ou un comptable travaille aussi dans une banque, une assurance, une industrie…)</span></p>
+      <div class="mb-4 flex flex-wrap gap-2">
+        <% Object.entries(nafSections).forEach(([code, label]) => { %>
+          <label class="chip"><input type="checkbox" name="section" value="<%= code %>" <%= sections.includes(code) ? 'checked' : '' %>><%= label %></label>
+        <% }) %>
+      </div>
+    </div>
+
+    <p class="hint mb-4" data-scope="tous" <%= prospectScope === 'tous' ? '' : 'hidden' %>>Toutes les entreprises de la zone, quel que soit leur secteur. Pour un poste de support (informatique, comptabilité, RH…), visez plutôt les PME et plus.</p>
+
     <p class="mb-2 text-sm font-medium text-slate-300">Taille</p>
     <div class="mb-4 flex flex-wrap gap-2">
       <% Object.entries(sizeGroups).forEach(([code, g]) => { %>
@@ -28,7 +51,15 @@
     </div>
     <button class="btn btn-sm" type="submit">Actualiser la liste</button>
   </form>
+  <script>
+    document.querySelectorAll('input[name=scope]').forEach((radio) =>
+      radio.addEventListener('change', () =>
+        document.querySelectorAll('[data-scope]').forEach((el) => (el.hidden = el.dataset.scope !== radio.value)),
+      ),
+    );
+  </script>
 <% } %>
+<% if (notice) { %><p class="mb-4 text-slate-400"><%= notice %></p><% } %>
 
 <% if (result) { %>
   <form method="post" action="/prospects/prepare">
@@ -36,7 +67,7 @@
     <input type="hidden" name="poste" value="<%= criteria.keywords %>">
     <input type="hidden" name="back" value="<%= backUrl %>">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-semibold"><%= result.total.toLocaleString('fr-FR') %> entreprise(s)<% if (page > 0) { %> <span class="text-sm font-normal text-slate-400">— page <%= page + 1 %></span><% } %></h2>
+      <h2 class="text-lg font-semibold"><%= result.total >= 10000 ? 'Plus de 10 000' : result.total.toLocaleString('fr-FR') %> entreprise(s)<% if (page > 0) { %> <span class="text-sm font-normal text-slate-400">— page <%= page + 1 %></span><% } %></h2>
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-sm btn-secondary" type="button" onclick="document.querySelectorAll('input[name=company]:not(:disabled)').forEach((c) => (c.checked = true))">Tout cocher</button>
         <button class="btn btn-sm" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Préparer une candidature spontanée</button>
@@ -58,7 +89,7 @@
             <% if (co.status) { %><span class="badge-status status-entretien"><%= co.status %><%= co.retryable ? ' — cochez pour relancer' : '' %></span><% } %>
           </span>
           <span class="meta block">
-            <%= [co.effectif, co.city ? co.city + (co.postalCode ? ' (' + co.postalCode + ')' : '') : null, co.naf].filter(Boolean).join(' · ') %>
+            <%= [co.sector, co.effectif, co.city ? co.city + (co.postalCode ? ' (' + co.postalCode + ')' : '') : null, co.naf].filter(Boolean).join(' · ') %>
           </span>
           <% if (co.address) { %><span class="meta block"><%= co.address %></span><% } %>
           <a class="text-xs" href="https://annuaire-entreprises.data.gouv.fr/entreprise/<%= co.siren %>" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Fiche de l'entreprise</a>
