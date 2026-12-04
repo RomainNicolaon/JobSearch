@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { DEFAULT_COVER_LETTER, DEFAULT_SPONTANEOUS_LETTER } from '../constants';
 import { AppError, type ApplicationRow, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
 import { cvFilePath } from '../utils';
+import { salutationFor } from './contactGender';
 import { applyGender } from './gender';
 import { userSmtp } from './userMailbox';
 import { findContactForOffer, type ContactSource, type FoundContact } from './contactService';
@@ -31,7 +32,7 @@ export function buildDraft(user: UserRow, offer: FtOffer, contact: Pick<FoundCon
     entreprise: offer.entreprise?.nom ?? 'votre entreprise',
     nom: user.name,
     contact: contactName,
-    salutation: contactName ? `Bonjour ${contactName},` : 'Madame, Monsieur,',
+    salutation: salutationFor(contactName),
   });
   const body = applyGender(filled, user.gender);
   const subject = offer.spontaneous
