@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { ResultSetHeader } from 'mysql2';
 import { AppError, type UserRow } from '../types';
 import {
   annotateCompanies,
@@ -43,6 +44,8 @@ router.get('/', async (req, res) => {
   let result: CompanySearch | null = null;
   let error: string | null = null;
   let notice: string | null = null;
+  let ignoredCount = 0;
+  const showIgnored = q.ignored === '1';
 
   if (!criteria.keywords) {
     error = 'Indiquez d\'abord un métier dans la recherche d\'offres : il sert à trouver les secteurs qui recrutent et à remplir la lettre.';
@@ -74,6 +77,8 @@ router.get('/', async (req, res) => {
       if (sector) {
         result = await searchCompanies(sector, criteria, sizes, page);
         await annotateCompanies(req.session.userId!, result.companies);
+        ignoredCount = result.companies.filter((c) => c.ignored).length;
+        if (!showIgnored) result.companies = result.companies.filter((c) => !c.ignored);
       }
     } catch (err) {
       if (err instanceof AppError) error = err.message;
@@ -90,7 +95,11 @@ router.get('/', async (req, res) => {
   for (const c of selected) pageQs.append('naf', c);
   for (const s of sections) pageQs.append('section', s);
   for (const s of sizes) pageQs.append('size', s);
+  if (showIgnored) pageQs.set('ignored', '1');
   const makeUrl = (p: number) => `/prospects?${pageQs.toString()}&page=${p}`;
+  const toggleQs = new URLSearchParams(pageQs);
+  if (showIgnored) toggleQs.delete('ignored');
+  else toggleQs.set('ignored', '1');
 
   res.render('prospects/index', {
     title: 'Entreprises à prospecter',
@@ -112,27 +121,101 @@ router.get('/', async (req, res) => {
     backUrl: makeUrl(page),
     error,
     notice,
+    ignoredCount,
+    showIgnored,
+    toggleIgnoredUrl: `/prospects?${toggleQs.toString()}&page=${page}`,
   });
+});
+
+interface Picked {
+  siren: string;
+  postal: string | null;
+  name: string;
+}
+
+/**
+ * Entreprises visées par une action : le bouton d'une ligne (« target ») ou les
+ * cases cochées (« company »). Chaque valeur vaut « siren|code postal|nom » ; le
+ * nom peut contenir des virgules, on ne découpe donc pas dessus.
+ */
+function pickedCompanies(body: Record<string, unknown>): Picked[] {
+  const raw = body.target ? [body.target] : Array.isArray(body.company) ? body.company : body.company ? [body.company] : [];
+  return raw
+    .map((v) => {
+      const [siren, postal, ...name] = String(v).split('|');
+      return { siren: siren.trim(), postal: postal?.trim() || null, name: name.join('|').trim().slice(0, 255) };
+    })
+    .filter((c) => /^[0-9]{9}$/.test(c.siren) && c.name)
+    .slice(0, 50);
+}
+
+function backOf(body: Record<string, unknown>): string {
+  const back = String(body.back || '/prospects');
+  return back.startsWith('/prospects') ? back : '/prospects';
+}
+
+/** Écarte des entreprises de la liste (masquées ensuite par défaut). */
+router.post('/ignore', async (req, res) => {
+  const picked = pickedCompanies(req.body);
+  const poste = String(req.body.poste || '').trim().slice(0, 150) || 'Candidature spontanée';
+  for (const c of picked) {
+    await pool.query(
+      `INSERT INTO prospect_requests (user_id, siren, company_name, postal_code, poste, status) VALUES (?, ?, ?, ?, ?, 'ignored')
+       ON DUPLICATE KEY UPDATE status = 'ignored', error = NULL`,
+      [req.session.userId, c.siren, c.name, c.postal, poste],
+    );
+  }
+  setFlash(req, picked.length ? 'success' : 'error', picked.length ? `${picked.length} entreprise(s) ignorée(s).` : 'Cochez au moins une entreprise.');
+  res.redirect(backOf(req.body));
+});
+
+router.post('/unignore', async (req, res) => {
+  const picked = pickedCompanies(req.body);
+  for (const c of picked) {
+    await pool.query("DELETE FROM prospect_requests WHERE user_id = ? AND siren = ? AND status = 'ignored'", [req.session.userId, c.siren]);
+  }
+  setFlash(req, 'success', `${picked.length} entreprise(s) de nouveau proposée(s).`);
+  res.redirect(backOf(req.body));
+});
+
+/**
+ * Enregistre dans le suivi une candidature déjà faite hors de l'app (site,
+ * email perso, en personne…). Une candidature en attente pour cette entreprise
+ * est écartée pour ne pas postuler deux fois.
+ */
+router.post('/applied', async (req, res) => {
+  const picked = pickedCompanies(req.body);
+  const poste = String(req.body.poste || '').trim().slice(0, 150);
+  let added = 0;
+  for (const c of picked) {
+    const offerId = `spont-${c.siren}`;
+    const [r] = await pool.query<ResultSetHeader>(
+      `INSERT IGNORE INTO applications (user_id, offer_id, offer_title, company, offer_url, method, status)
+       VALUES (?, ?, ?, ?, ?, 'manual', 'envoyee')`,
+      [req.session.userId, offerId, poste || 'Candidature spontanée', c.name, `https://annuaire-entreprises.data.gouv.fr/entreprise/${c.siren}`],
+    );
+    added += r.affectedRows;
+    await pool.query(
+      "UPDATE pending_applications SET status = 'dismissed', processed_at = NOW() WHERE user_id = ? AND offer_id = ? AND status IN ('pending', 'failed')",
+      [req.session.userId, offerId],
+    );
+    await pool.query("DELETE FROM prospect_requests WHERE user_id = ? AND siren = ? AND status <> 'queued'", [req.session.userId, c.siren]);
+  }
+  if (picked.length === 0) setFlash(req, 'error', 'Cochez au moins une entreprise.');
+  else setFlash(req, 'success', `${added} candidature(s) ajoutée(s) à votre suivi (statut « Envoyée »).`);
+  res.redirect(backOf(req.body));
 });
 
 /** Met les entreprises cochées en préparation (contact + lettre spontanée). */
 router.post('/prepare', async (req, res) => {
   const user = res.locals.currentUser as UserRow;
-  const back = String(req.body.back || '/prospects');
-  const safeBack = back.startsWith('/prospects') ? back : '/prospects';
+  const safeBack = backOf(req.body);
   const poste = String(req.body.poste || '').trim().slice(0, 150);
   if (!cvFilePath(user)) {
     setFlash(req, 'error', 'Ajoutez votre CV à votre profil avant de préparer des candidatures.');
     return res.redirect(safeBack);
   }
-  // Chaque case cochée vaut « siren|code postal|nom ».
-  const picked = list(req.body.company as string | string[] | undefined)
-    .map((v) => {
-      const [siren, postal, ...name] = v.split('|');
-      return { siren, postal: postal || null, name: name.join('|').trim() };
-    })
-    .filter((c) => /^[0-9]{9}$/.test(c.siren) && c.name)
-    .slice(0, 50);
+  const picked = pickedCompanies(req.body);
   if (!poste || picked.length === 0) {
     setFlash(req, 'error', 'Cochez au moins une entreprise.');
     return res.redirect(safeBack);
@@ -148,7 +231,7 @@ router.post('/prepare', async (req, res) => {
     await pool.query(
       `INSERT INTO prospect_requests (user_id, siren, company_name, postal_code, poste) VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE status = 'todo', error = NULL, poste = VALUES(poste)`,
-      [user.id, c.siren, c.name.slice(0, 255), c.postal, poste],
+      [user.id, c.siren, c.name, c.postal, poste],
     );
   }
   startProspectWorker();

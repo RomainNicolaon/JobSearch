@@ -66,23 +66,31 @@
     <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <input type="hidden" name="poste" value="<%= criteria.keywords %>">
     <input type="hidden" name="back" value="<%= backUrl %>">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-lg font-semibold"><%= result.total >= 10000 ? 'Plus de 10 000' : result.total.toLocaleString('fr-FR') %> entreprise(s)<% if (page > 0) { %> <span class="text-sm font-normal text-slate-400">— page <%= page + 1 %></span><% } %></h2>
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-sm btn-secondary" type="button" onclick="document.querySelectorAll('input[name=company]:not(:disabled)').forEach((c) => (c.checked = true))">Tout cocher</button>
         <button class="btn btn-sm" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Préparer une candidature spontanée</button>
       </div>
     </div>
+    <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <span class="text-slate-400">Pour la sélection :</span>
+      <button class="btn btn-sm btn-secondary" type="submit" formaction="/prospects/applied" title="Vous avez déjà postulé ailleurs : la candidature rejoint votre suivi">Déjà candidaté</button>
+      <button class="btn btn-sm btn-secondary" type="submit" formaction="/prospects/ignore">Ignorer</button>
+      <% if (ignoredCount > 0 || showIgnored) { %>
+        <a class="ml-auto text-sm" href="<%= toggleIgnoredUrl %>"><%= showIgnored ? 'Masquer les entreprises ignorées' : ignoredCount + ' entreprise(s) ignorée(s) masquée(s) sur cette page — afficher' %></a>
+      <% } %>
+    </div>
     <% if (!currentUser.cv_path) { %>
       <p class="hint mb-3">Ajoutez votre CV dans votre <a href="/profile">profil</a> pour préparer des candidatures.</p>
     <% } %>
     <p class="hint mb-3">Pour chaque entreprise cochée, JobSearch cherche un contact (site web, sinon dirigeant) et remplit votre lettre de candidature spontanée. Vous relisez tout dans « À valider » avant l'envoi.</p>
     <% if (result.companies.length === 0) { %>
-      <p class="text-slate-400">Aucune entreprise ne correspond. Cochez d'autres secteurs ou tailles, ou élargissez la zone.</p>
+      <p class="text-slate-400"><%= ignoredCount > 0 ? 'Toutes les entreprises de cette page sont ignorées.' : 'Aucune entreprise ne correspond. Cochez d\'autres secteurs ou tailles, ou élargissez la zone.' %></p>
     <% } %>
-    <% result.companies.forEach((co) => { %>
-      <label class="card card-interactive flex cursor-pointer items-start gap-3">
-        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= co.siren %>|<%= co.postalCode ?? '' %>|<%= co.name %>" <%= co.status && !co.retryable ? 'disabled' : '' %>>
+    <% result.companies.forEach((co) => { const value = co.siren + '|' + (co.postalCode ?? '') + '|' + co.name; const actionable = !co.status || co.retryable; %>
+      <label class="card card-interactive flex cursor-pointer items-start gap-3<%= co.ignored ? ' opacity-60' : '' %>">
+        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= value %>" <%= actionable ? '' : 'disabled' %>>
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-white"><%= co.name %></span>
@@ -92,7 +100,15 @@
             <%= [co.sector, co.effectif, co.city ? co.city + (co.postalCode ? ' (' + co.postalCode + ')' : '') : null, co.naf].filter(Boolean).join(' · ') %>
           </span>
           <% if (co.address) { %><span class="meta block"><%= co.address %></span><% } %>
-          <a class="text-xs" href="https://annuaire-entreprises.data.gouv.fr/entreprise/<%= co.siren %>" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Fiche de l'entreprise</a>
+          <span class="mt-2 flex flex-wrap items-center gap-3 text-xs">
+            <a href="https://annuaire-entreprises.data.gouv.fr/entreprise/<%= co.siren %>" target="_blank" rel="noopener noreferrer">Fiche de l'entreprise</a>
+            <% if (co.ignored) { %>
+              <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/unignore" name="target" value="<%= value %>">Ne plus ignorer</button>
+            <% } else if (actionable) { %>
+              <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/applied" name="target" value="<%= value %>">Déjà candidaté</button>
+              <button class="text-slate-400 hover:underline" type="submit" formaction="/prospects/ignore" name="target" value="<%= value %>">Ignorer</button>
+            <% } %>
+          </span>
         </span>
       </label>
     <% }) %>

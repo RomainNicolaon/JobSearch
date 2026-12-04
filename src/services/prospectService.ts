@@ -127,6 +127,8 @@ export interface Company {
   status?: string;
   /** Vrai si la candidature peut être préparée de nouveau (ignorée, sans contact, en échec). */
   retryable?: boolean;
+  /** Écartée par l'utilisateur (masquée par défaut). */
+  ignored?: boolean;
 }
 
 export interface CompanySearch {
@@ -245,7 +247,9 @@ export async function annotateCompanies(userId: number, companies: Company[]): P
   );
   const prospectLabels: Record<string, string> = { todo: 'En préparation', no_contact: 'Aucun contact trouvé', error: 'Échec de la préparation' };
   const retry = new Set<string>();
+  const ignored = new Set<string>();
   for (const p of prospects) {
+    if (p.status === 'ignored') ignored.add(p.siren);
     if (prospectLabels[p.status]) status.set(p.siren, prospectLabels[p.status]);
     if (p.status === 'no_contact' || p.status === 'error') retry.add(p.siren);
   }
@@ -253,7 +257,7 @@ export async function annotateCompanies(userId: number, companies: Company[]): P
     'SELECT offer_id, status FROM pending_applications WHERE user_id = ? AND offer_id IN (?)',
     [userId, ids],
   );
-  const pendingLabels: Record<string, string> = { pending: 'À valider', failed: 'À valider (échec d\'envoi)', dismissed: 'Ignorée', sent: 'Candidature envoyée' };
+  const pendingLabels: Record<string, string> = { pending: 'À valider', failed: 'À valider (échec d\'envoi)', dismissed: 'Écartée dans « À valider »', sent: 'Candidature envoyée' };
   for (const p of pending) {
     const siren = String(p.offer_id).slice(6);
     status.set(siren, pendingLabels[p.status] ?? p.status);
@@ -272,6 +276,11 @@ export async function annotateCompanies(userId: number, companies: Company[]): P
   for (const c of companies) {
     c.status = status.get(c.siren);
     c.retryable = retry.has(c.siren);
+    c.ignored = ignored.has(c.siren) && c.status !== 'Candidature envoyée';
+    if (c.ignored) {
+      c.status = 'Ignorée';
+      c.retryable = false;
+    }
   }
 }
 
