@@ -1,68 +1,92 @@
 <%- include('../partials/header') %>
-<p class="mb-3"><a href="/offers?<%= criteriaQs %>">&larr; Retour aux offres</a></p>
-<h1 class="mb-1 text-2xl font-bold text-white">Entreprises à prospecter</h1>
+<script defer src="/js/autocomplete.js"></script>
+<div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+  <h1 class="text-2xl font-bold text-white">Entreprises à prospecter</h1>
+  <a class="text-sm" href="/prospects/ignored" id="ignored-link">Entreprises ignorées (<span data-ignored-total><%= ignoredTotal %></span>)</a>
+</div>
 <p class="meta mb-5">
-  Entreprises actives<% if (criteria.lieuLabel) { %> autour de <%= criteria.lieuLabel %><% if (criteria.lieuType === 'commune') { %> + <%= criteria.distance ?? 10 %> km<% } %><% } %>,
-  qu'elles aient publié une offre ou non, pour une candidature spontanée<% if (criteria.keywords) { %> de « <%= criteria.keywords %> »<% } %>. Source : registre officiel des entreprises.
+  Toutes les entreprises actives d'une zone, qu'elles aient publié une offre ou non, pour leur envoyer une candidature spontanée.
+  Source : registre officiel des entreprises.
 </p>
 
 <% if (error) { %><div class="alert-error"><%= error %></div><% } %>
 
-<% if (criteria.keywords) { %>
-  <form method="get" action="/prospects" class="card">
-    <% new URLSearchParams(criteriaQs).forEach((value, key) => { %>
-      <input type="hidden" name="<%= key %>" value="<%= value %>">
+<form method="get" action="/prospects" class="card relative z-20">
+  <% extraCriteria.forEach(([key, value]) => { %>
+    <input type="hidden" name="<%= key %>" value="<%= value %>">
+  <% }) %>
+  <input type="hidden" name="sized" value="1">
+  <input type="hidden" name="prevKeywords" value="<%= criteria.keywords ?? '' %>">
+
+  <div class="mb-4 grid gap-3 md:grid-cols-[2fr_2fr_1fr]">
+    <label class="lbl mb-0">Métier visé
+      <input class="field" type="text" name="keywords" value="<%= criteria.keywords ?? '' %>" required
+        placeholder="Développeur web, comptable…" data-autocomplete="/api/suggest/metiers" data-fields="appellation" maxlength="120">
+      <input type="hidden" name="appellation" value="<%= criteria.appellation ?? '' %>">
+    </label>
+    <label class="lbl mb-0">Lieu
+      <input class="field" type="text" name="lieuLabel" value="<%= criteria.lieuLabel ?? '' %>"
+        placeholder="Ville, code postal, département, région" data-autocomplete="/api/suggest/lieux" data-fields="lieuType,lieuCode">
+      <input type="hidden" name="lieuType" value="<%= criteria.lieuType ?? '' %>">
+      <input type="hidden" name="lieuCode" value="<%= criteria.lieuCode ?? '' %>">
+    </label>
+    <label class="lbl mb-0">Rayon
+      <select class="field" name="distance">
+        <% distances.forEach((d) => { %>
+          <option value="<%= d %>" <%= (criteria.distance ?? 10) === d ? 'selected' : '' %>><%= d === 0 ? 'Commune seule' : d + ' km' %></option>
+        <% }) %>
+      </select>
+    </label>
+  </div>
+
+  <p class="mb-2 text-sm font-medium text-slate-300">Où chercher</p>
+  <div class="mb-4 flex flex-wrap gap-2">
+    <% Object.entries(scopes).forEach(([code, label]) => { %>
+      <label class="chip"><input type="radio" name="scope" value="<%= code %>" <%= prospectScope === code ? 'checked' : '' %>><%= label %></label>
     <% }) %>
-    <input type="hidden" name="sized" value="1">
+  </div>
 
-    <p class="mb-2 text-sm font-medium text-slate-300">Où chercher</p>
+  <div data-scope="metier" <%= prospectScope === 'metier' ? '' : 'hidden' %>>
+    <p class="mb-2 text-sm font-medium text-slate-300">Secteurs d'activité <span class="hint">(déduits des offres publiées pour ce métier)</span></p>
     <div class="mb-4 flex flex-wrap gap-2">
-      <% Object.entries(scopes).forEach(([code, label]) => { %>
-        <label class="chip"><input type="radio" name="scope" value="<%= code %>" <%= prospectScope === code ? 'checked' : '' %>><%= label %></label>
+      <% activities.forEach((a) => { %>
+        <label class="chip"><input type="checkbox" name="naf" value="<%= a.code %>" <%= selected.includes(a.code) ? 'checked' : '' %>><%= a.label %><% if (a.count) { %> <span class="text-xs text-slate-500"><%= a.count %> offre(s)</span><% } %></label>
+      <% }) %>
+      <% if (activities.length === 0) { %><p class="hint"><%= criteria.keywords ? 'Aucun secteur déduit des offres du moment : essayez un autre mode.' : 'Les secteurs apparaissent une fois le métier indiqué.' %></p><% } %>
+    </div>
+  </div>
+
+  <div data-scope="sections" <%= prospectScope === 'sections' ? '' : 'hidden' %>>
+    <p class="mb-2 text-sm font-medium text-slate-300">Grands secteurs <span class="hint">(un développeur ou un comptable travaille aussi dans une banque, une assurance, une industrie…)</span></p>
+    <div class="mb-4 flex flex-wrap gap-2">
+      <% Object.entries(nafSections).forEach(([code, label]) => { %>
+        <label class="chip"><input type="checkbox" name="section" value="<%= code %>" <%= sections.includes(code) ? 'checked' : '' %>><%= label %></label>
       <% }) %>
     </div>
+  </div>
 
-    <div data-scope="metier" <%= prospectScope === 'metier' ? '' : 'hidden' %>>
-      <p class="mb-2 text-sm font-medium text-slate-300">Secteurs d'activité <span class="hint">(déduits des offres publiées pour ce métier)</span></p>
-      <div class="mb-4 flex flex-wrap gap-2">
-        <% activities.forEach((a) => { %>
-          <label class="chip"><input type="checkbox" name="naf" value="<%= a.code %>" <%= selected.includes(a.code) ? 'checked' : '' %>><%= a.label %><% if (a.count) { %> <span class="text-xs text-slate-500"><%= a.count %> offre(s)</span><% } %></label>
-        <% }) %>
-        <% if (activities.length === 0) { %><p class="hint">Aucun secteur déduit des offres du moment : essayez un autre mode.</p><% } %>
-      </div>
-    </div>
+  <p class="hint mb-4" data-scope="tous" <%= prospectScope === 'tous' ? '' : 'hidden' %>>Toutes les entreprises de la zone, quel que soit leur secteur. Pour un poste de support (informatique, comptabilité, RH…), visez plutôt les PME et plus.</p>
 
-    <div data-scope="sections" <%= prospectScope === 'sections' ? '' : 'hidden' %>>
-      <p class="mb-2 text-sm font-medium text-slate-300">Grands secteurs <span class="hint">(un développeur ou un comptable travaille aussi dans une banque, une assurance, une industrie…)</span></p>
-      <div class="mb-4 flex flex-wrap gap-2">
-        <% Object.entries(nafSections).forEach(([code, label]) => { %>
-          <label class="chip"><input type="checkbox" name="section" value="<%= code %>" <%= sections.includes(code) ? 'checked' : '' %>><%= label %></label>
-        <% }) %>
-      </div>
-    </div>
-
-    <p class="hint mb-4" data-scope="tous" <%= prospectScope === 'tous' ? '' : 'hidden' %>>Toutes les entreprises de la zone, quel que soit leur secteur. Pour un poste de support (informatique, comptabilité, RH…), visez plutôt les PME et plus.</p>
-
-    <p class="mb-2 text-sm font-medium text-slate-300">Taille</p>
-    <div class="mb-4 flex flex-wrap gap-2">
-      <% Object.entries(sizeGroups).forEach(([code, g]) => { %>
-        <label class="chip"><input type="checkbox" name="size" value="<%= code %>" <%= sizes.includes(code) ? 'checked' : '' %>><%= g.label %></label>
-      <% }) %>
-    </div>
-    <button class="btn btn-sm" type="submit">Actualiser la liste</button>
-  </form>
-  <script>
-    document.querySelectorAll('input[name=scope]').forEach((radio) =>
-      radio.addEventListener('change', () =>
-        document.querySelectorAll('[data-scope]').forEach((el) => (el.hidden = el.dataset.scope !== radio.value)),
-      ),
-    );
-  </script>
-<% } %>
+  <p class="mb-2 text-sm font-medium text-slate-300">Taille</p>
+  <div class="mb-4 flex flex-wrap gap-2">
+    <% Object.entries(sizeGroups).forEach(([code, g]) => { %>
+      <label class="chip"><input type="checkbox" name="size" value="<%= code %>" <%= sizes.includes(code) ? 'checked' : '' %>><%= g.label %></label>
+    <% }) %>
+  </div>
+  <button class="btn" type="submit">Rechercher des entreprises</button>
+  <% if (criteria.keywords) { %><a class="ml-3 text-sm" href="/offers?<%= criteriaQs %>">Voir les offres de ce métier</a><% } %>
+</form>
+<script>
+  document.querySelectorAll('input[name=scope]').forEach((radio) =>
+    radio.addEventListener('change', () =>
+      document.querySelectorAll('[data-scope]').forEach((el) => (el.hidden = el.dataset.scope !== radio.value)),
+    ),
+  );
+</script>
 <% if (notice) { %><p class="mb-4 text-slate-400"><%= notice %></p><% } %>
 
 <% if (result) { %>
-  <form method="post" action="/prospects/prepare">
+  <form method="post" action="/prospects/prepare" data-ajax id="prospect-list">
     <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <input type="hidden" name="poste" value="<%= criteria.keywords %>">
     <input type="hidden" name="back" value="<%= backUrl %>">
@@ -70,7 +94,7 @@
       <h2 class="text-lg font-semibold"><%= result.total >= 10000 ? 'Plus de 10 000' : result.total.toLocaleString('fr-FR') %> entreprise(s)<% if (page > 0) { %> <span class="text-sm font-normal text-slate-400">— page <%= page + 1 %></span><% } %></h2>
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-sm btn-secondary" type="button" onclick="document.querySelectorAll('input[name=company]:not(:disabled)').forEach((c) => (c.checked = true))">Tout cocher</button>
-        <button class="btn btn-sm" type="submit" <%= currentUser.cv_path ? '' : 'disabled' %>>Préparer une candidature spontanée</button>
+        <button class="btn btn-sm" type="submit" data-busy="Préparation…" <%= currentUser.cv_path ? '' : 'disabled data-keep-disabled' %>>Préparer une candidature spontanée</button>
       </div>
     </div>
     <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
@@ -88,13 +112,15 @@
     <% if (result.companies.length === 0) { %>
       <p class="text-slate-400"><%= ignoredCount > 0 ? 'Toutes les entreprises de cette page sont ignorées.' : 'Aucune entreprise ne correspond. Cochez d\'autres secteurs ou tailles, ou élargissez la zone.' %></p>
     <% } %>
-    <% result.companies.forEach((co) => { const value = co.siren + '|' + (co.postalCode ?? '') + '|' + co.name; const actionable = !co.status || co.retryable; %>
-      <label class="card card-interactive flex cursor-pointer items-start gap-3<%= co.ignored ? ' opacity-60' : '' %>">
-        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= value %>" <%= actionable ? '' : 'disabled' %>>
+    <% result.companies.forEach((co) => {
+         const value = co.siren + '|' + (co.postalCode ?? '') + '|' + co.name;
+         const state = co.ignored ? 'ignored' : (!co.status || co.retryable) ? 'open' : 'locked'; %>
+      <label class="card card-interactive flex cursor-pointer items-start gap-3 transition-opacity<%= state === 'ignored' ? ' opacity-60' : '' %>" data-siren="<%= co.siren %>" data-state="<%= state %>">
+        <input class="mt-1 h-4 w-4 accent-brand-500" type="checkbox" name="company" value="<%= value %>" <%= state === 'open' ? '' : 'disabled' %>>
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-white"><%= co.name %></span>
-            <% if (co.status) { %><span class="badge-status status-entretien"><%= co.status %><%= co.retryable ? ' — cochez pour relancer' : '' %></span><% } %>
+            <span class="badge-status status-entretien" data-badge <%= co.status ? '' : 'hidden' %>><%= co.status ?? '' %><%= co.retryable ? ' — cochez pour relancer' : '' %></span>
           </span>
           <span class="meta block">
             <%= [co.sector, co.effectif, co.city ? co.city + (co.postalCode ? ' (' + co.postalCode + ')' : '') : null, co.naf].filter(Boolean).join(' · ') %>
@@ -102,12 +128,9 @@
           <% if (co.address) { %><span class="meta block"><%= co.address %></span><% } %>
           <span class="mt-2 flex flex-wrap items-center gap-3 text-xs">
             <a href="https://annuaire-entreprises.data.gouv.fr/entreprise/<%= co.siren %>" target="_blank" rel="noopener noreferrer">Fiche de l'entreprise</a>
-            <% if (co.ignored) { %>
-              <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/unignore" name="target" value="<%= value %>">Ne plus ignorer</button>
-            <% } else if (actionable) { %>
-              <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/applied" name="target" value="<%= value %>">Déjà candidaté</button>
-              <button class="text-slate-400 hover:underline" type="submit" formaction="/prospects/ignore" name="target" value="<%= value %>">Ignorer</button>
-            <% } %>
+            <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/unignore" name="target" value="<%= value %>" data-show="ignored" <%= state === 'ignored' ? '' : 'hidden' %>>Ne plus ignorer</button>
+            <button class="text-brand-300 hover:underline" type="submit" formaction="/prospects/applied" name="target" value="<%= value %>" data-show="open" <%= state === 'open' ? '' : 'hidden' %>>Déjà candidaté</button>
+            <button class="text-slate-400 hover:underline" type="submit" formaction="/prospects/ignore" name="target" value="<%= value %>" data-show="open" <%= state === 'open' ? '' : 'hidden' %>>Ignorer</button>
           </span>
         </span>
       </label>
@@ -117,5 +140,40 @@
     <% if (prevUrl) { %><a class="btn btn-secondary" href="<%= prevUrl %>">Page précédente</a><% } %>
     <% if (nextUrl) { %><a class="btn btn-secondary" href="<%= nextUrl %>">Page suivante</a><% } %>
   </div>
+  <script>
+    (() => {
+      const showIgnored = <%= showIgnored ? 'true' : 'false' %>;
+      // État d'une ligne après une action : open (actions possibles), ignored, locked.
+      const setState = (row, state, badge) => {
+        row.dataset.state = state;
+        row.classList.toggle('opacity-60', state === 'ignored');
+        const box = row.querySelector('input[name=company]');
+        box.checked = false;
+        box.disabled = state !== 'open';
+        row.querySelectorAll('[data-show]').forEach((el) => (el.hidden = el.dataset.show !== state));
+        const b = row.querySelector('[data-badge]');
+        b.textContent = badge ?? '';
+        b.hidden = !badge;
+      };
+      document.getElementById('prospect-list').addEventListener('ajax:done', (e) => {
+        const { data, action } = e.detail;
+        if (!data.ok) return;
+        if (typeof data.ignoredTotal === 'number') document.querySelectorAll('[data-ignored-total]').forEach((el) => (el.textContent = data.ignoredTotal));
+        for (const siren of data.sirens ?? []) {
+          const row = document.querySelector(`[data-siren="${siren}"]`);
+          if (!row) continue;
+          if (action.endsWith('/ignore')) {
+            if (showIgnored) setState(row, 'ignored', 'Ignorée');
+            else {
+              row.style.opacity = '0';
+              setTimeout(() => row.remove(), 200);
+            }
+          } else if (action.endsWith('/unignore')) setState(row, 'open', null);
+          else if (action.endsWith('/applied')) setState(row, 'locked', 'Candidature envoyée');
+          else if (action.endsWith('/prepare')) setState(row, 'locked', 'En préparation');
+        }
+      });
+    })();
+  </script>
 <% } %>
 <%- include('../partials/footer') %>

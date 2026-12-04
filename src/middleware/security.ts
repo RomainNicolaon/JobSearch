@@ -28,7 +28,11 @@ export function verifyCsrf(req: Request): boolean {
   return crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
 }
 
-export function rejectCsrf(res: Response): void {
+export function rejectCsrf(res: Response, req?: Request): void {
+  if (req && (req.get('accept') ?? '').includes('application/json')) {
+    res.status(403).json({ ok: false, message: 'Votre session a expiré : rechargez la page et réessayez.' });
+    return;
+  }
   res.status(403).render('error', {
     title: 'Requête refusée',
     message: 'Votre session a expiré ou le formulaire est invalide. Rechargez la page et réessayez.',
@@ -41,9 +45,9 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   if (req.is('multipart/form-data')) {
     // Seules les routes prévues acceptent du multipart ; elles vérifient après multer.
     if (MULTIPART_ROUTES.has(req.path)) return next();
-    return rejectCsrf(res);
+    return rejectCsrf(res, req);
   }
-  if (!verifyCsrf(req)) return rejectCsrf(res);
+  if (!verifyCsrf(req)) return rejectCsrf(res, req);
   next();
 }
 

@@ -4,7 +4,7 @@ import { APPLICATION_STATUSES } from '../constants';
 import { applyByEmail, offerUrl } from '../services/applyService';
 import { getOffer } from '../services/franceTravail';
 import { AppError, ApplicationRow, UserRow } from '../types';
-import { setFlash } from '../utils';
+import { reply, setFlash } from '../utils';
 
 const router = Router();
 
@@ -83,14 +83,12 @@ router.post('/:id/update', async (req, res) => {
     req.params.id,
     req.session.userId,
   ]);
-  setFlash(req, 'success', 'Candidature mise à jour.');
-  res.redirect('/applications');
+  reply(req, res, 'success', 'Candidature mise à jour.', '/applications', { status, label: APPLICATION_STATUSES[status] });
 });
 
 router.post('/:id/delete', async (req, res) => {
   await pool.query('DELETE FROM applications WHERE id = ? AND user_id = ?', [req.params.id, req.session.userId]);
-  setFlash(req, 'success', 'Candidature supprimée.');
-  res.redirect('/applications');
+  reply(req, res, 'success', 'Candidature supprimée.', '/applications');
 });
 
 export default router;

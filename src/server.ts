@@ -18,6 +18,7 @@ import prospectsRoutes from './routes/prospects';
 import queueRoutes from './routes/queue';
 import searchesRoutes from './routes/searches';
 import suggestRoutes from './routes/suggest';
+import { wantsJson } from './utils';
 
 assertProductionConfig();
 
@@ -98,8 +99,12 @@ app.use((_req, res) => {
   res.status(404).render('error', { title: 'Introuvable', message: 'Cette page n\'existe pas.' });
 });
 
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
+  if (wantsJson(req)) {
+    res.status(500).json({ ok: false, message: 'Une erreur interne est survenue. Réessayez plus tard.' });
+    return;
+  }
   res.status(500).render('error', { title: 'Erreur', message: 'Une erreur interne est survenue. Réessayez plus tard.' });
 });
 

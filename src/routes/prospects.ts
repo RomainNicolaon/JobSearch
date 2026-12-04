@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { ResultSetHeader } from 'mysql2';
+import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { AppError, type UserRow } from '../types';
 import {
   annotateCompanies,
@@ -18,8 +18,8 @@ import {
   type CompanySearch,
 } from '../services/prospectService';
 import { pool } from '../config/db';
-import { criteriaFromQuery, toQueryString } from '../services/searchCriteria';
-import { cvFilePath, setFlash } from '../utils';
+import { criteriaFromQuery, DISTANCES, toQueryString } from '../services/searchCriteria';
+import { cvFilePath, reply } from '../utils';
 
 const router = Router();
 
@@ -29,7 +29,18 @@ function list(v: string | string[] | undefined): string[] {
   return (Array.isArray(v) ? v : v ? [v] : []).flatMap((x) => x.split(',')).map((x) => x.trim()).filter(Boolean);
 }
 
-/** Entreprises des secteurs qui recrutent pour le métier, avec ou sans offre publiée. */
+/** Critères saisis dans le formulaire de la page (les autres viennent de la recherche d'offres). */
+const FORM_KEYS = new Set(['keywords', 'appellation', 'lieuType', 'lieuCode', 'lieuLabel', 'distance']);
+
+async function ignoredTotal(userId: number): Promise<number> {
+  const [[row]] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS c FROM prospect_requests WHERE user_id = ? AND status = 'ignored'",
+    [userId],
+  );
+  return Number(row?.c ?? 0);
+}
+
+/** Entreprises à prospecter (avec ou sans offre publiée), selon le métier et la zone. */
 router.get('/', async (req, res) => {
   const q = req.query as Query;
   const criteria = criteriaFromQuery(q);
@@ -38,6 +49,8 @@ router.get('/', async (req, res) => {
   const sizes = q.sized ? list(q.size).filter((s) => s in SIZE_GROUPS) : DEFAULT_SIZES;
   const scope: ProspectScope = String(q.scope ?? '') in PROSPECT_SCOPES ? (String(q.scope) as ProspectScope) : 'metier';
   const sections = list(q.section).filter((s) => s in NAF_SECTIONS);
+  // Nouveau métier saisi : les secteurs cochés pour l'ancien ne valent plus.
+  const keywordsChanged = q.prevKeywords !== undefined && String(q.prevKeywords) !== (criteria.keywords ?? '');
 
   let activities: Activity[] = [];
   let selected: string[] = [];
@@ -47,9 +60,7 @@ router.get('/', async (req, res) => {
   let ignoredCount = 0;
   const showIgnored = q.ignored === '1';
 
-  if (!criteria.keywords) {
-    error = 'Indiquez d\'abord un métier dans la recherche d\'offres : il sert à trouver les secteurs qui recrutent et à remplir la lettre.';
-  } else {
+  if (criteria.keywords) {
     try {
       // Les secteurs du métier restent proposés quel que soit le mode, pour pouvoir y revenir.
       activities = await deriveActivities(criteria).catch((err) => {
@@ -57,8 +68,8 @@ router.get('/', async (req, res) => {
         return [];
       });
       const known = new Set(activities.map((a) => a.code));
-      const chosen = list(q.naf).filter((c) => /^[0-9]{2}\.[0-9]{2}[A-Z]$/.test(c));
-      selected = q.sized ? chosen : defaultActivities(activities);
+      const chosen = keywordsChanged ? [] : list(q.naf).filter((c) => /^[0-9]{2}\.[0-9]{2}[A-Z]$/.test(c));
+      selected = q.sized && !keywordsChanged ? chosen : defaultActivities(activities);
       // Un code passé dans l'URL mais absent des offres du moment reste proposé.
       for (const c of chosen) if (!known.has(c)) activities.push({ code: c, label: c, count: 0 });
 
@@ -100,11 +111,15 @@ router.get('/', async (req, res) => {
   const toggleQs = new URLSearchParams(pageQs);
   if (showIgnored) toggleQs.delete('ignored');
   else toggleQs.set('ignored', '1');
+  // Critères de la recherche d'offres (contrat, salaire…) gardés tels quels.
+  const extraCriteria = [...new URLSearchParams(criteriaQs)].filter(([key]) => !FORM_KEYS.has(key));
 
   res.render('prospects/index', {
     title: 'Entreprises à prospecter',
     criteria,
     criteriaQs,
+    extraCriteria,
+    distances: DISTANCES,
     prospectScope: scope,
     scopes: PROSPECT_SCOPES,
     activities,
@@ -122,9 +137,20 @@ router.get('/', async (req, res) => {
     error,
     notice,
     ignoredCount,
+    ignoredTotal: await ignoredTotal(req.session.userId!),
     showIgnored,
     toggleIgnoredUrl: `/prospects?${toggleQs.toString()}&page=${page}`,
   });
+});
+
+/** Toutes les entreprises ignorées, toutes recherches confondues. */
+router.get('/ignored', async (req, res) => {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT siren, company_name, postal_code, poste, created_at FROM prospect_requests
+     WHERE user_id = ? AND status = 'ignored' ORDER BY company_name`,
+    [req.session.userId],
+  );
+  res.render('prospects/ignored', { title: 'Entreprises ignorées', companies: rows });
 });
 
 interface Picked {
@@ -157,6 +183,7 @@ function backOf(body: Record<string, unknown>): string {
 /** Écarte des entreprises de la liste (masquées ensuite par défaut). */
 router.post('/ignore', async (req, res) => {
   const picked = pickedCompanies(req.body);
+  if (picked.length === 0) return reply(req, res, 'error', 'Cochez au moins une entreprise.', backOf(req.body));
   const poste = String(req.body.poste || '').trim().slice(0, 150) || 'Candidature spontanée';
   for (const c of picked) {
     await pool.query(
@@ -165,8 +192,10 @@ router.post('/ignore', async (req, res) => {
       [req.session.userId, c.siren, c.name, c.postal, poste],
     );
   }
-  setFlash(req, picked.length ? 'success' : 'error', picked.length ? `${picked.length} entreprise(s) ignorée(s).` : 'Cochez au moins une entreprise.');
-  res.redirect(backOf(req.body));
+  reply(req, res, 'success', `${picked.length} entreprise(s) ignorée(s).`, backOf(req.body), {
+    sirens: picked.map((c) => c.siren),
+    ignoredTotal: await ignoredTotal(req.session.userId!),
+  });
 });
 
 router.post('/unignore', async (req, res) => {
@@ -174,8 +203,10 @@ router.post('/unignore', async (req, res) => {
   for (const c of picked) {
     await pool.query("DELETE FROM prospect_requests WHERE user_id = ? AND siren = ? AND status = 'ignored'", [req.session.userId, c.siren]);
   }
-  setFlash(req, 'success', `${picked.length} entreprise(s) de nouveau proposée(s).`);
-  res.redirect(backOf(req.body));
+  reply(req, res, 'success', `${picked.length} entreprise(s) de nouveau proposée(s).`, backOf(req.body), {
+    sirens: picked.map((c) => c.siren),
+    ignoredTotal: await ignoredTotal(req.session.userId!),
+  });
 });
 
 /**
@@ -185,6 +216,7 @@ router.post('/unignore', async (req, res) => {
  */
 router.post('/applied', async (req, res) => {
   const picked = pickedCompanies(req.body);
+  if (picked.length === 0) return reply(req, res, 'error', 'Cochez au moins une entreprise.', backOf(req.body));
   const poste = String(req.body.poste || '').trim().slice(0, 150);
   let added = 0;
   for (const c of picked) {
@@ -201,9 +233,9 @@ router.post('/applied', async (req, res) => {
     );
     await pool.query("DELETE FROM prospect_requests WHERE user_id = ? AND siren = ? AND status <> 'queued'", [req.session.userId, c.siren]);
   }
-  if (picked.length === 0) setFlash(req, 'error', 'Cochez au moins une entreprise.');
-  else setFlash(req, 'success', `${added} candidature(s) ajoutée(s) à votre suivi (statut « Envoyée »).`);
-  res.redirect(backOf(req.body));
+  reply(req, res, 'success', `${added} candidature(s) ajoutée(s) à votre suivi (statut « Envoyée »).`, backOf(req.body), {
+    sirens: picked.map((c) => c.siren),
+  });
 });
 
 /** Met les entreprises cochées en préparation (contact + lettre spontanée). */
@@ -212,14 +244,10 @@ router.post('/prepare', async (req, res) => {
   const safeBack = backOf(req.body);
   const poste = String(req.body.poste || '').trim().slice(0, 150);
   if (!cvFilePath(user)) {
-    setFlash(req, 'error', 'Ajoutez votre CV à votre profil avant de préparer des candidatures.');
-    return res.redirect(safeBack);
+    return reply(req, res, 'error', 'Ajoutez votre CV à votre profil avant de préparer des candidatures.', safeBack);
   }
   const picked = pickedCompanies(req.body);
-  if (!poste || picked.length === 0) {
-    setFlash(req, 'error', 'Cochez au moins une entreprise.');
-    return res.redirect(safeBack);
-  }
+  if (!poste || picked.length === 0) return reply(req, res, 'error', 'Cochez au moins une entreprise.', safeBack);
   // Une entreprise ignorée, en échec ou sans contact peut être relancée : la
   // candidature ignorée est effacée pour que la nouvelle (lettre à jour) la remplace.
   // Celles encore à valider ou déjà envoyées sont écartées par queueOffer.
@@ -235,12 +263,14 @@ router.post('/prepare', async (req, res) => {
     );
   }
   startProspectWorker();
-  setFlash(
+  reply(
     req,
+    res,
     'success',
     `${picked.length} entreprise(s) en préparation : contact et lettre arrivent dans « À valider » d'ici quelques minutes.`,
+    safeBack,
+    { sirens: picked.map((c) => c.siren) },
   );
-  res.redirect(safeBack);
 });
 
 export default router;

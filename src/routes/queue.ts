@@ -4,7 +4,7 @@ import { env } from '../config/env';
 import { buildDraft, queueOffer, sendPending, sentToday } from '../services/applyService';
 import { getOffer } from '../services/franceTravail';
 import { AppError, type FtOffer, type PendingApplicationRow, type UserRow } from '../types';
-import { setFlash } from '../utils';
+import { reply, setFlash } from '../utils';
 
 const router = Router();
 
@@ -61,12 +61,14 @@ router.post('/:id/send', async (req, res) => {
       subject: req.body.subject,
       body: req.body.body,
     });
-    setFlash(req, 'success', `Candidature « ${item.offer_title} » envoyée.`);
+    reply(req, res, 'success', `Candidature « ${item.company ?? item.offer_title} » envoyée.`, '/queue', {
+      sentToday: await sentToday(user.id),
+    });
   } catch (err) {
     if (!(err instanceof AppError)) throw err;
-    setFlash(req, 'error', err.message);
+    // L'échec est enregistré sur la candidature (sauf limite du jour / doublon) : la page l'affiche.
+    reply(req, res, 'error', err.message, '/queue', { error: err.message });
   }
-  res.redirect('/queue');
 });
 
 /** Envoie toutes les candidatures en attente, dans la limite du jour. */
@@ -95,8 +97,7 @@ router.post('/send-all', async (req, res) => {
   const parts = [`${sent} candidature(s) envoyée(s)`];
   if (failed) parts.push(`${failed} en échec`);
   if (stopReason) parts.push(stopReason);
-  setFlash(req, sent > 0 && !failed && !stopReason ? 'success' : 'error', parts.join(' · '));
-  res.redirect('/queue');
+  reply(req, res, sent > 0 && !failed && !stopReason ? 'success' : 'error', parts.join(' · '), '/queue', { reload: true });
 });
 
 /** Refait objet et lettre avec le modèle et le genre actuels du profil (même contact). */
@@ -120,9 +121,9 @@ router.post('/:id/regenerate', async (req, res) => {
       { name: item.contact_name },
     );
     await pool.query('UPDATE pending_applications SET subject = ?, body = ? WHERE id = ?', [subject, body, item.id]);
-    setFlash(req, 'success', 'Lettre regénérée avec votre modèle actuel.');
+    return reply(req, res, 'success', 'Lettre regénérée avec votre modèle actuel.', '/queue', { subject, body });
   }
-  res.redirect('/queue');
+  reply(req, res, 'error', 'Candidature introuvable ou déjà traitée.', '/queue');
 });
 
 router.post('/:id/dismiss', async (req, res) => {
@@ -130,8 +131,7 @@ router.post('/:id/dismiss', async (req, res) => {
     "UPDATE pending_applications SET status = 'dismissed', processed_at = NOW() WHERE id = ? AND user_id = ? AND status IN ('pending', 'failed')",
     [req.params.id, req.session.userId],
   );
-  setFlash(req, 'success', 'Candidature ignorée.');
-  res.redirect('/queue');
+  reply(req, res, 'success', 'Candidature ignorée.', '/queue');
 });
 
 export default router;

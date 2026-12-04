@@ -1,0 +1,34 @@
+<%- include('../partials/header') %>
+<p class="mb-3"><a href="/prospects">&larr; Retour aux entreprises</a></p>
+<h1 class="mb-1 text-2xl font-bold text-white">Entreprises ignorées</h1>
+<p class="meta mb-5">Ces entreprises sont masquées dans vos recherches. « Ne plus ignorer » les fait réapparaître.</p>
+
+<p class="text-slate-400" id="ignored-empty" <%= companies.length ? 'hidden' : '' %>>Aucune entreprise ignorée.</p>
+
+<% companies.forEach((co) => { const value = co.siren + '|' + (co.postal_code ?? '') + '|' + co.company_name; %>
+  <form method="post" action="/prospects/unignore" data-ajax class="card flex flex-wrap items-center justify-between gap-3 transition-opacity" data-ignored-row>
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+    <input type="hidden" name="back" value="/prospects/ignored">
+    <input type="hidden" name="target" value="<%= value %>">
+    <div class="min-w-0">
+      <p class="font-semibold text-white"><%= co.company_name %></p>
+      <p class="meta">
+        <%= co.postal_code ? co.postal_code + ' · ' : '' %>ignorée le <%= new Date(co.created_at).toLocaleDateString('fr-FR') %>
+        · <a href="https://annuaire-entreprises.data.gouv.fr/entreprise/<%= co.siren %>" target="_blank" rel="noopener noreferrer">fiche de l'entreprise</a>
+      </p>
+    </div>
+    <button class="btn btn-sm btn-secondary" type="submit">Ne plus ignorer</button>
+  </form>
+<% }) %>
+<script>
+  document.addEventListener('ajax:done', (e) => {
+    const row = e.target.closest('[data-ignored-row]');
+    if (!row || !e.detail.data.ok) return;
+    row.style.opacity = '0';
+    setTimeout(() => {
+      row.remove();
+      if (!document.querySelector('[data-ignored-row]')) document.getElementById('ignored-empty').hidden = false;
+    }, 200);
+  });
+</script>
+<%- include('../partials/footer') %>

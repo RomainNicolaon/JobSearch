@@ -16,10 +16,10 @@
 <% } %>
 
 <% applications.forEach((a) => { %>
-  <div class="card">
+  <div class="card transition-opacity" data-app-card>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="font-semibold"><% if (a.offer_id.startsWith('spont-')) { %><%= a.offer_title %> <span class="text-sm font-normal text-slate-400">— candidature spontanée</span><% } else { %><a href="/offers/<%= a.offer_id %>"><%= a.offer_title %></a><% } %></h3>
-      <span class="badge-status status-<%= a.status %>"><%= statuses[a.status] %></span>
+      <span class="badge-status status-<%= a.status %>" data-status-badge><%= statuses[a.status] %></span>
     </div>
     <p class="meta">
       <%= a.company ?? 'Entreprise non précisée' %>
@@ -29,7 +29,7 @@
       <% if (a.offer_url) { %> · <a href="<%= a.offer_url %>" target="_blank" rel="noopener noreferrer"><%= a.offer_id.startsWith('spont-') ? "fiche de l'entreprise" : "voir l'offre" %></a><% } %>
     </p>
     <div class="mt-3 flex flex-wrap items-center gap-2">
-      <form method="post" action="/applications/<%= a.id %>/update" class="flex flex-1 flex-wrap items-center gap-2">
+      <form method="post" action="/applications/<%= a.id %>/update" data-ajax data-app-action="update" class="flex flex-1 flex-wrap items-center gap-2">
         <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <select class="field mt-0 w-auto" name="status">
           <% Object.entries(statuses).forEach(([code, label]) => { %>
@@ -39,11 +39,26 @@
         <input class="field mt-0 min-w-40 flex-1" type="text" name="notes" value="<%= a.notes ?? '' %>" placeholder="Notes (relance, contact, entretien…)">
         <button class="btn btn-sm" type="submit">Mettre à jour</button>
       </form>
-      <form method="post" action="/applications/<%= a.id %>/delete" onsubmit="return confirm('Supprimer cette candidature ?')">
+      <form method="post" action="/applications/<%= a.id %>/delete" data-ajax data-app-action="delete" onsubmit="return confirm('Supprimer cette candidature ?')">
         <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
         <button class="btn btn-sm btn-danger" type="submit">Supprimer</button>
       </form>
     </div>
   </div>
 <% }) %>
+<script>
+  document.addEventListener('ajax:done', (e) => {
+    const card = e.target.closest('[data-app-card]');
+    const { data } = e.detail;
+    if (!card || !data.ok) return;
+    if (e.target.dataset.appAction === 'delete') {
+      card.style.opacity = '0';
+      setTimeout(() => card.remove(), 200);
+    } else if (data.status) {
+      const badge = card.querySelector('[data-status-badge]');
+      badge.className = `badge-status status-${data.status}`;
+      badge.textContent = data.label;
+    }
+  });
+</script>
 <%- include('../partials/footer') %>
